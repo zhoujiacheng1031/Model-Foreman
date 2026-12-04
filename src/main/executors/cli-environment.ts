@@ -1,8 +1,10 @@
 import { readdirSync } from 'node:fs'
 import { delimiter, dirname, isAbsolute, join, win32 } from 'node:path'
+import { connectorEnvironment } from './connector-context'
 
 /** Builds a deterministic GUI-safe PATH without invoking the user's shell. */
 export function buildCliEnvironment(env: NodeJS.ProcessEnv = process.env, executables: string[] = []): NodeJS.ProcessEnv {
+  env={...env,...connectorEnvironment()}
   const windows = isWindowsEnvironment(env)
   const pathApi = windows ? win32 : { dirname, isAbsolute }
   const preferred = executables.map((path) => pathApi.dirname(path)).filter((path) => pathApi.isAbsolute(path))
@@ -27,10 +29,14 @@ export function cliSearchDirectories(env: NodeJS.ProcessEnv = process.env): stri
     env.LOCALAPPDATA && pathJoin(env.LOCALAPPDATA, 'Volta', 'bin'),
     home && pathJoin(home, 'AppData', 'Roaming', 'npm'),
     home && pathJoin(home, '.local', 'bin'),
+    home && pathJoin(home, '.opencode', 'bin'),
+    home && pathJoin(home, '.antigravity', 'bin'),
     home && pathJoin(home, '.volta', 'bin')
   ] : [
     '/opt/homebrew/bin', '/usr/local/bin',
     home && pathJoin(home, '.local', 'bin'),
+    home && pathJoin(home, '.opencode', 'bin'),
+    home && pathJoin(home, '.antigravity', 'bin'),
     home && pathJoin(home, '.npm-global', 'bin'),
     home && pathJoin(home, '.volta', 'bin'),
     home && pathJoin(home, '.asdf', 'shims'),

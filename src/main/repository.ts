@@ -3,15 +3,51 @@ import { createHash, randomUUID } from 'node:crypto'
 import { readdir, rm, stat } from 'node:fs/promises'
 import { basename, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
+import { readReviewFeedback } from './github-review-feedback'
+import { PullRequestService } from './pull-request'
+import { readWorkspaceChanges } from './workspace/changes'
+import type { PullRequestInput } from '../shared/contracts'
 import type {
-  GitHubCheckStatus, GitHubDeliveryStatus, GitHubPullRequestStatus, GitHubWorkflowRunStatus,
+  BranchSwitchInput, GitHubCheckStatus, GitHubDeliveryStatus, GitHubPullRequestStatus, GitHubWorkflowRunStatus,
   GitOperationKind, GitOperationPlan, GitOperationResult, RepositoryBranch, RepositoryInspection
 } from '../shared/contracts'
 
 const execFileAsync = promisify(execFile)
+export interface GitHubCommands { version(): Promise<string | undefined>; authenticated(): Promise<boolean>; json: typeof ghJson; text?(args: string[]): Promise<string> }
 
 export class RepositoryService {
+  private readonly branchSwitches = new Set<string>()
   private readonly operationPlans = new Map<string, InternalGitPlan>()
+  private readonly githubReads = new Map<string, Promise<GitHubDeliveryStatus>>()
+  private readonly pullRequests: PullRequestService
+  constructor(private readonly github: GitHubCommands = { version: ghVersion, authenticated: ghAuthenticated, json: ghJson, text: ghText }) {
+    this.pullRequests = new PullRequestService(workspace => this.inspect(workspace), github)
+  }
+  previewPullRequest(input: PullRequestInput) { return this.pullRequests.preview(input) }
+  createPullRequest(id: string, confirmation: string) { return this.pullRequests.create(id, confirmation) }
+  async inspectChanges(workspace: string) {
+    const repository = await this.inspect(workspace)
+    if (!repository.connected || !repository.root) throw new Error(repository.message)
+    return readWorkspaceChanges(repository.root, 'HEAD', 500000)
+  }
+
+  async switchBranch(input: BranchSwitchInput): Promise<RepositoryInspection> {
+    const root = resolve(input.workspace)
+    if (this.branchSwitches.has(root)) throw new Error('分支正在切换，请等待完成')
+    this.branchSwitches.add(root)
+    try {
+      const current = await this.inspect(root)
+      if (!current.connected || !current.hasCommits) throw new Error('当前项目尚无可切换的 Git 分支')
+      if (current.fullHead !== input.expectedHead || current.branch !== input.expectedBranch) throw new Error('项目分支或提交已变化，请刷新分支列表后重试')
+      if (!current.clean) throw new Error('项目存在未提交改动，请先提交或保存改动后再切换分支')
+      if (!current.branches.some(branch => branch.name === input.branch)) throw new Error('目标本地分支已不存在，请刷新列表')
+      await git(root, ['check-ref-format', '--branch', input.branch])
+      await git(root, ['switch', '--no-guess', '--', input.branch])
+      const next = await this.inspect(root)
+      if (!next.connected || next.branch !== input.branch) throw new Error('分支切换结果未能确认，请刷新项目状态')
+      return next
+    } finally { this.branchSwitches.delete(root) }
+  }
 
   async inspect(workspace: string): Promise<RepositoryInspection> {
     const empty = disconnected(workspace, '请选择一个本地 Git 仓库，或从 GitHub 克隆。')
@@ -19,7 +55,8 @@ export class RepositoryService {
     try {
       const root = (await git(workspace, ['rev-parse', '--show-toplevel'])).trim()
       const branchValue = (await git(root, ['symbolic-ref', '--quiet', '--short', 'HEAD']).catch(() => '')).trim()
-      const head = (await git(root, ['rev-parse', '--short=10', 'HEAD']).catch(() => '')).trim() || undefined
+      const fullHead = (await git(root, ['rev-parse', 'HEAD']).catch(() => '')).trim() || undefined
+      const head = fullHead?.slice(0, 10)
       const hasCommits = Boolean(head)
       const detached = hasCommits && !branchValue
       const branch = branchValue || (head ? `detached@${head}` : '未命名分支')
@@ -30,11 +67,12 @@ export class RepositoryService {
         ?? (await git(root, ['remote']).catch(() => '')).trim().split('\n').filter(Boolean)[0]
       const remoteUrl = remoteName ? (await git(root, ['remote', 'get-url', remoteName]).catch(() => '')).trim() || undefined : undefined
       const remoteWebUrl = remoteUrl ? toWebUrl(remoteUrl) : undefined
+      const defaultBranch = remoteName ? (await git(root, ['symbolic-ref', '--short', `refs/remotes/${remoteName}/HEAD`]).catch(() => '')).trim().replace(`${remoteName}/`, '') || undefined : undefined
       const branches = parseBranches(await git(root, ['for-each-ref', '--format=%(refname:short)%00%(upstream:short)%00%(HEAD)', 'refs/heads']))
       const bootstrapEligible = !hasCommits && status.staged + status.unstaged + status.untracked + status.conflicts === 0
       return {
         connected: true, hasCommits, bootstrapEligible, bootstrapKind: bootstrapEligible ? 'empty-repository' : undefined,
-        workspace, root, name: basename(root), branch, detached, head, upstream, ahead, behind,
+        workspace, root, name: basename(root), branch, detached, head, fullHead, defaultBranch, upstream, ahead, behind,
         ...status, clean: status.staged + status.unstaged + status.untracked + status.conflicts === 0,
         remoteName, remoteUrl, remoteWebUrl, provider: remoteWebUrl?.startsWith('https://github.com/') ? 'github' : remoteUrl ? 'other' : undefined,
         branches, message: bootstrapEligible ? '空仓库已连接 · 首个任务将自动建立本地 Git 基线' : !hasCommits ? '仓库尚无基线且包含文件 · 请先人工创建首个 commit' : remoteUrl ? `${remoteName} 已连接` : '本地仓库 · 尚未配置远端'
@@ -73,25 +111,57 @@ export class RepositoryService {
     return this.inspect(destination)
   }
 
-  async inspectGitHubDelivery(workspace: string): Promise<GitHubDeliveryStatus> {
+  inspectGitHubDelivery(workspace: string): Promise<GitHubDeliveryStatus> {
+    const pending = this.githubReads.get(workspace)
+    if (pending) return pending
+    const request = this.inspectGitHubDeliveryFresh(workspace).finally(() => { if (this.githubReads.get(workspace) === request) this.githubReads.delete(workspace) })
+    this.githubReads.set(workspace, request)
+    return request
+  }
+
+  private async inspectGitHubDeliveryFresh(workspace: string): Promise<GitHubDeliveryStatus> {
     const polledAt = new Date().toISOString()
     const repository = await this.inspect(workspace)
     if (!repository.connected || repository.provider !== 'github' || !repository.remoteWebUrl) {
       return { available: false, authenticated: false, workflowRuns: [], polledAt, message: '连接 GitHub remote 后可监控 PR 与 CI/CD。' }
     }
     const slug = repository.remoteWebUrl.replace('https://github.com/', '')
-    const cliVersion = await ghVersion()
+    const cliVersion = await this.github.version()
     if (!cliVersion) return { available: false, authenticated: false, repository: slug, workflowRuns: [], polledAt, message: '未检测到 GitHub CLI（gh）；按下方引导安装后即可监控 PR 与 CI/CD。' }
-    if (!(await ghAuthenticated())) return { available: true, authenticated: false, cliVersion, repository: slug, workflowRuns: [], polledAt, message: 'GitHub CLI 已安装但尚未登录；按下方引导完成 gh auth login。' }
+    if (!(await this.github.authenticated())) return { available: true, authenticated: false, cliVersion, repository: slug, workflowRuns: [], polledAt, message: 'GitHub CLI 已安装但尚未登录；按下方引导完成 gh auth login。' }
 
-    const pullRequest = repository.branch && !repository.detached
-      ? await readPullRequest(slug, repository.branch)
+    const errors: string[] = []
+    let pullRequest = repository.branch && !repository.detached
+      ? await readPullRequest(slug, repository.branch, this.github.json).catch(() => { errors.push('读取 PR 失败，请检查网络与仓库访问权限。'); return undefined })
       : undefined
-    const workflowRuns = await readWorkflowRuns(slug, repository.branch)
-    return {
-      available: true, authenticated: true, cliVersion, repository: slug, pullRequest, workflowRuns, polledAt,
-      message: pullRequest ? `正在监控 PR #${pullRequest.number} 与 GitHub Actions` : '当前分支尚无 PR；正在监控最近的 GitHub Actions。'
+    if (pullRequest?.state.toUpperCase() === 'OPEN') {
+      try { pullRequest = { ...pullRequest, ...await readReviewFeedback(slug, pullRequest.number, this.github.json) } }
+      catch (error) { errors.push(error instanceof Error ? error.message : '读取 PR 评审意见失败') }
     }
+    const workflowRuns = await readWorkflowRuns(slug, repository.branch, this.github.json, repository.fullHead).catch(() => { errors.push('读取 CI 工作流失败，请检查网络与仓库访问权限。'); return [] })
+    let remoteHead: string | undefined
+    if (repository.fullHead && repository.branch && !repository.detached) {
+      try { remoteHead = (await this.github.json<{ object?: { sha: string } }>(['api', `repos/${slug}/git/ref/heads/${encodeURIComponent(repository.branch)}`])).object?.sha }
+      catch (error) { if (!/HTTP 404|Not Found/i.test(String(error))) errors.push('读取远端分支提交失败，请检查网络与仓库访问权限。') }
+    }
+    return {
+      available: true, authenticated: true, cliVersion, repository: slug, pullRequest, workflowRuns, remoteHead, polledAt,
+      errors, message: errors.length ? `GitHub 状态读取不完整：${errors.join(' ')}` : pullRequest ? `正在监控 PR #${pullRequest.number} 与 GitHub Actions` : '当前分支尚无 PR；正在监控最近的 GitHub Actions。'
+    }
+  }
+
+  async readGitHubRepairFeedback(workspace: string): Promise<GitHubDeliveryStatus> {
+    const delivery = await this.inspectGitHubDelivery(workspace)
+    if (delivery.errors?.length || !delivery.authenticated || !delivery.repository) return delivery
+    const warnings: string[] = [], logs: NonNullable<GitHubDeliveryStatus['logs']> = []
+    const failures = delivery.workflowRuns.filter(run => ['failure', 'timed_out', 'startup_failure', 'action_required'].includes(run.conclusion?.toLowerCase() ?? '')).slice(0, 2)
+    for (const run of failures) {
+      try {
+        if (!this.github.text) throw new Error('不支持读取日志')
+        logs.push({ runId: run.id, text: (await this.github.text(['run', 'view', String(run.id), '--repo', delivery.repository, '--log-failed'])).slice(-12000) })
+      } catch { warnings.push(`工作流 ${run.id} 的失败日志不可用，请通过来源链接检查。`) }
+    }
+    return { ...delivery, logs, warnings }
   }
 
   async planOperation(workspace: string, kind: GitOperationKind, message?: string): Promise<GitOperationPlan> {
@@ -201,29 +271,30 @@ async function ghAuthenticated(): Promise<boolean> {
   return execFileAsync('gh', ['auth', 'status', '--hostname', 'github.com'], { timeout: 10_000 }).then(() => true).catch(() => false)
 }
 
-async function readPullRequest(repository: string, branch: string): Promise<GitHubPullRequestStatus | undefined> {
-  try {
-    const value = await ghJson<Record<string, unknown>>(['pr', 'view', branch, '--repo', repository, '--json', 'number,title,url,state,isDraft,mergeStateStatus,reviewDecision,headRefName,baseRefName,statusCheckRollup'])
+async function readPullRequest(repository: string, branch: string, query: typeof ghJson): Promise<GitHubPullRequestStatus | undefined> {
+    const values = await query<Array<Record<string, unknown>>>(['pr', 'list', '--head', branch, '--state', 'all', '--limit', '20', '--repo', repository, '--json', 'number,title,url,state,isDraft,mergeStateStatus,reviewDecision,headRefName,headRefOid,baseRefName,statusCheckRollup'])
+    if (!Array.isArray(values)) throw new Error('Invalid PR response')
+    const value = values.find(value => String(value.state).toUpperCase() === 'OPEN') ?? values[0]
+    if (!value) return undefined
     const checks = Array.isArray(value.statusCheckRollup) ? value.statusCheckRollup.map(parseCheck).filter((item): item is GitHubCheckStatus => Boolean(item)) : []
     return {
       number: Number(value.number), title: String(value.title), url: String(value.url), state: String(value.state), isDraft: Boolean(value.isDraft),
       mergeStateStatus: optionalString(value.mergeStateStatus), reviewDecision: optionalString(value.reviewDecision),
-      headRefName: String(value.headRefName), baseRefName: String(value.baseRefName), checks
+      headRefName: String(value.headRefName), headCommit: optionalString(value.headRefOid), baseRefName: String(value.baseRefName), checks
     }
-  } catch { return undefined }
 }
 
-async function readWorkflowRuns(repository: string, branch?: string): Promise<GitHubWorkflowRunStatus[]> {
-  try {
-    const args = ['run', 'list', '--repo', repository, '--limit', '6', '--json', 'databaseId,workflowName,displayTitle,status,conclusion,event,headBranch,url,updatedAt']
+async function readWorkflowRuns(repository: string, branch: string | undefined, query: typeof ghJson, head?: string): Promise<GitHubWorkflowRunStatus[]> {
+    const args = ['run', 'list', '--repo', repository, '--limit', '30', '--json', 'databaseId,workflowDatabaseId,attempt,workflowName,displayTitle,status,conclusion,event,headBranch,headSha,url,updatedAt']
     if (branch && !branch.startsWith('detached@')) args.splice(4, 0, '--branch', branch)
-    const rows = await ghJson<Array<Record<string, unknown>>>(args)
+    if (head) args.push('--commit', head)
+    const rows = await query<Array<Record<string, unknown>>>(args)
     return rows.map((row) => ({
-      id: Number(row.databaseId), workflowName: String(row.workflowName || 'GitHub Actions'), title: String(row.displayTitle || ''),
-      status: String(row.status), conclusion: optionalString(row.conclusion), event: String(row.event || ''), branch: String(row.headBranch || ''),
+      id: Number(row.databaseId), workflowId: typeof row.workflowDatabaseId === 'number' ? row.workflowDatabaseId : undefined,
+      attempt: typeof row.attempt === 'number' ? row.attempt : undefined, workflowName: String(row.workflowName || 'GitHub Actions'), title: String(row.displayTitle || ''),
+      status: String(row.status), conclusion: optionalString(row.conclusion), event: String(row.event || ''), branch: String(row.headBranch || ''), headCommit: optionalString(row.headSha),
       url: String(row.url), updatedAt: String(row.updatedAt)
     }))
-  } catch { return [] }
 }
 
 function parseCheck(row: unknown): GitHubCheckStatus | undefined {
@@ -237,8 +308,12 @@ function parseCheck(row: unknown): GitHubCheckStatus | undefined {
 function optionalString(value: unknown): string | undefined { return typeof value === 'string' && value ? value : undefined }
 
 async function ghJson<T>(args: string[]): Promise<T> {
-  const { stdout } = await execFileAsync('gh', args, { timeout: 30_000, maxBuffer: 8 * 1024 * 1024 })
+  const { stdout } = await execFileAsync('gh', args, { timeout: 30_000, maxBuffer: 8 * 1024 * 1024, env: { ...process.env, GH_HOST: 'github.com', GH_PROMPT_DISABLED: '1' } })
   return JSON.parse(stdout) as T
+}
+
+async function ghText(args: string[]): Promise<string> {
+  return (await execFileAsync('gh', args, { timeout: 30_000, maxBuffer: 4 * 1024 * 1024, env: { ...process.env, GH_HOST: 'github.com', GH_PROMPT_DISABLED: '1' } })).stdout
 }
 
 async function repositoryFingerprint(root: string): Promise<string> {

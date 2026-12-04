@@ -1,0 +1,147 @@
+/* Settings owns its navigation and one scroll surface, independent of project navigation. */
+.command-workspace-shell .conversation-tool > .app-settings-page,
+.command-workspace-shell .main-panel > .app-settings-page {
+  display: block;
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  background: var(--surface-raised);
+  container: settings-page / inline-size;
+}
+.settings-page-inner {
+  width: 100%;
+  max-width: 1032px;
+  margin: 0 auto;
+  padding: 32px 36px 48px;
+}
+.settings-page-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+  margin-bottom: 26px;
+}
+.settings-page-heading h1 { margin: 0; font-size: 22px; line-height: 1.4; font-weight: 600; }
+.settings-page-heading p { margin: 7px 0 0; color: var(--soft); font-size: 12px; line-height: 1.6; }
+.settings-search-wrap { position: relative; flex: 0 1 260px; min-width: 170px; }
+.app-settings-page .ide-settings-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0 10px;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--soft);
+}
+.app-settings-page .ide-settings-search input { flex: 1; min-width: 0; width: 100%; height: 34px; border: 0; outline: 0; padding: 0; background: transparent; color: var(--ink); font-size: 12px; }
+.app-settings-page .ide-settings-results { position: absolute; top: calc(100% + 6px); inset-inline: 0; z-index: 5; display: grid; gap: 2px; padding: 5px; margin: 0; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-raised); box-shadow: 0 8px 24px #0001; }
+.ide-settings-results > button { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 0; border-radius: 4px; padding: 9px; text-align: left; color: var(--ink); background: transparent; font-size: 12px; }
+.ide-settings-results > button:hover { background: var(--surface-hover); }
+.ide-settings-results > p { margin: 0; padding: 8px; font-size: 12px; color: var(--soft); }
+.app-settings-page .settings-group-nav {
+  display: flex;
+  flex-direction: row;
+  gap: 22px;
+  padding: 0;
+  margin: 0 0 28px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  background: transparent;
+  scrollbar-width: thin;
+}
+.app-settings-page .settings-group-nav button { flex: none; margin: 0; padding: 0 0 12px; border: 0; border-radius: 0; background: transparent; color: var(--soft); box-shadow: none; font-size: 12px; line-height: 1.5; font-weight: 400; white-space: nowrap; }
+.app-settings-page .settings-group-nav button:hover { color: var(--ink); background: transparent; }
+.app-settings-page .settings-group-nav button[aria-current=page] { color: var(--ink); background: transparent; border: 0; box-shadow: inset 0 -2px var(--accent); font-weight: 550; }
+.app-settings-page .settings-content { display: block; min-width: 0; max-width: none; width: 100%; margin: 0; padding: 0; overflow: visible; background: transparent; }
+.app-settings-page .settings-content-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; max-width: none; margin: 0 0 20px; padding: 0; border: 0; }
+.app-settings-page .settings-content-heading > span:first-child { min-width: 0; flex: 1 1 240px; }
+.app-settings-page .settings-content-heading h2 { margin: 0; font-size: 16px; line-height: 1.5; font-weight: 550; }
+.app-settings-page .settings-content-heading p { margin: 5px 0 0; color: var(--soft); font-size: 12px; line-height: 1.6; }
+.app-settings-page .auto-save-status { padding: 0; border-radius: 0; background: transparent; color: var(--soft); font-size: 11px; line-height: 1.6; white-space: normal; }
+.app-settings-page .auto-save-status.attention { color: var(--warning); }
+.app-settings-page .settings-content > section,
+.app-settings-page .settings-content :is(.verification-settings,.memory-settings) { width: 100%; max-width: none; margin: 0 0 20px; padding: 20px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-raised); box-shadow: none; }
+.app-settings-page .settings-content > :is(.connectors-view,.connector-center,.settings-workflow-settings) { padding: 0; border: 0; border-radius: 0; background: transparent; }
+.app-settings-page :is(.workflow-presets,.workflow-overview) { padding: 20px; border-color: var(--line); border-radius: 8px; background: var(--surface-raised); }
+.app-settings-page .workflow-presets header { flex-wrap: wrap; }
+.app-settings-page .workflow-presets header > div { flex: 1 1 360px; min-width: 0; }
+.app-settings-page .workflow-presets header > .auto-save-status { flex: none; max-width: 100%; }
+.app-settings-page :is(.workflow-presets,.workflow-overview-heading) h3 { font-size: 13px; font-weight: 550; }
+.app-settings-page .settings-content :is(.connector-detail,.connector-models,.connector-skills,.custom-model-settings) { border-radius: 8px; background: var(--surface-raised); }
+.app-settings-page .settings-content .memory-settings-head { gap: 10px; padding: 0 0 16px; margin: 0 0 4px; color: var(--muted); }
+.app-settings-page .settings-content .memory-settings-head b { font-size: 13px; line-height: 1.5; font-weight: 550; color: var(--ink); }
+.app-settings-page .settings-content .memory-settings-head span { margin-top: 5px; font-size: 12px; line-height: 1.7; color: var(--soft); }
+.app-settings-page .settings-content .settings-switch-stack { display: grid; grid-template-columns: minmax(0,1fr); gap: 0; }
+.app-settings-page .settings-content .toggle-row { min-height: 70px; margin-inline: -8px; padding: 14px 8px; gap: 20px; border: 0; border-bottom: 1px solid var(--line); border-radius: 6px; background: transparent; }
+.app-settings-page .settings-switch-stack > .toggle-row:last-child { border-bottom: 0; }
+.app-settings-page .settings-content .toggle-row > span b { font-size: 12px; font-weight: 500; white-space: normal; }
+.app-settings-page .settings-content .toggle-row > span small { margin-top: 4px; font-size: 11px; line-height: 1.6; }
+.app-settings-page .settings-content :is(.settings-section-body,.memory-body) { gap: 16px; }
+.app-settings-page .settings-content .memory-field { padding: 0; border: 0; border-radius: 0; background: transparent; }
+.app-settings-page .settings-content .verification-fields { grid-template-columns: minmax(140px,.4fr) minmax(0,1fr); gap: 20px; align-items: start; }
+.app-settings-page .settings-content .verification-fields label > span { min-height: 0; font-size: 12px; line-height: 1.5; }
+.app-settings-page .settings-content :is(input:not([type=checkbox]):not([type=range]),select,textarea) { border-radius: 6px; font-size: 12px; }
+.app-settings-page .settings-content .verification-fields input { height: 34px; }
+.app-settings-page .settings-content .verification-fields textarea { min-height: 112px; line-height: 1.7; }
+.app-settings-page .approval-policy-grid { gap: 20px; }
+.app-settings-page .approval-policy-grid article { border: 0; border-radius: 0; padding: 0; background: transparent; }
+.app-settings-page .settings-content .approval-policy-grid .toggle-row { border: 0; padding-top: 14px; }
+.app-settings-page .confidence-field { margin-top: 4px; padding-top: 14px; font-size: 12px; }
+.app-settings-page .settings-content .role-card { border-radius: 7px; box-shadow: none; }
+
+/* Give a member's configuration the full card width; metadata has its own row. */
+.app-settings-page .workflow-editor .role-card > :is(.parallel-member-fields,.parallel-member-foot) { grid-column: 1 / -1; margin: 0; }
+.app-settings-page .settings-content .parallel-member-fields { grid-template-columns: minmax(0,1fr) 130px; gap: 14px; align-items: start; }
+.app-settings-page .parallel-agent-config { container: member-card / inline-size; align-content: start; }
+.app-settings-page .parallel-member-foot { min-width: 0; align-items: flex-start; line-height: 1.6; }
+.app-settings-page .parallel-member-foot svg { flex: none; margin-top: 2px; }
+.app-settings-page .parallel-member-foot span { min-width: 0; overflow-wrap: anywhere; }
+
+/* The transparent native select owns interaction; its visible value can use multiple lines. */
+.app-settings-page .settings-content .readable-select { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; min-height: 42px; padding: 10px 12px; border: 1px solid var(--accent-line); border-radius: 6px; background: var(--surface-raised); }
+.app-settings-page .readable-select .readable-select-value { flex: 1; min-width: 0; color: var(--accent); font-size: 12px; font-weight: 550; line-height: 1.6; white-space: normal; overflow-wrap: anywhere; }
+.app-settings-page .readable-select > svg { flex: none; color: var(--accent); }
+.app-settings-page .settings-content .readable-select > select { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; padding: 0; margin: 0; opacity: 0; cursor: pointer; }
+.app-settings-page .readable-select:hover:not([data-disabled]) { border-color: var(--accent); background: var(--accent-soft); }
+.app-settings-page .readable-select[data-disabled] { border-color: var(--line); background: var(--surface-hover); }
+.app-settings-page .readable-select[data-disabled] :is(.readable-select-value,svg) { color: var(--soft); }
+.app-settings-page .readable-select[data-disabled] > select { cursor: not-allowed; }
+
+/* Selected state, constructive actions and destructive actions have distinct emphasis. */
+.app-shell .executor-picker-heading { flex-wrap: wrap; }
+.app-shell .executor-picker-heading small { max-width: 100%; padding: 3px 8px; border-radius: 5px; background: var(--accent-soft); color: var(--accent); font-weight: 600; white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.app-shell .executor-option input:checked + .executor-option-surface { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.app-shell .executor-option:hover input:checked + .executor-option-surface { background: var(--accent-soft); border-color: var(--accent); }
+.app-settings-page .workflow-editor-nav button[aria-pressed=true],
+.app-settings-page .skill-mode-tabs button.selected { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-line); font-weight: 600; }
+.app-settings-page .settings-group-nav button[aria-current=page] { color: var(--accent); }
+.app-shell .quiet-button.accent-button:enabled { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent); }
+.app-shell .quiet-button.accent-button:hover:enabled { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.app-shell .parallel-remove { border-color: var(--danger-line); background: var(--danger-soft); color: var(--danger); border-radius: 6px; }
+.app-shell .parallel-remove:hover:enabled { border-color: var(--danger); background: var(--danger); color: var(--surface-raised); }
+.app-settings-page .workflow-preset-actions .danger-button { color: var(--danger); border-color: var(--danger-line); background: var(--danger-soft); }
+@container member-card (max-width: 350px) {
+  .app-settings-page .settings-content .parallel-member-fields { grid-template-columns: minmax(0,1fr); }
+}
+@container settings-page (max-width: 680px) {
+  .settings-page-inner { padding: 24px 20px 36px; }
+  .settings-page-heading { flex-wrap: wrap; align-items: flex-start; gap: 18px; margin-bottom: 20px; }
+  .settings-search-wrap { flex: 1 1 100%; min-width: 0; }
+  .app-settings-page .settings-group-nav { gap: 20px; margin-bottom: 24px; }
+  .app-settings-page .settings-content-heading { align-items: flex-start; }
+  .app-settings-page .settings-content > section:not(.connectors-view):not(.settings-workflow-settings),
+  .app-settings-page :is(.workflow-presets,.workflow-overview) { padding: 16px; }
+  .app-settings-page .settings-content .verification-fields { grid-template-columns: minmax(0,1fr); gap: 16px; }
+  .app-settings-page .settings-content .approval-policy-grid { grid-template-columns: minmax(0,1fr); }
+  .app-settings-page .approval-policy-grid article + article { padding-top: 16px; border-top: 1px solid var(--line); }
+}

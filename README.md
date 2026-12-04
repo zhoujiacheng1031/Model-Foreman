@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://model-foreman.jiachengz135.chatgpt.site">产品官网</a> ·
   <a href="https://model-foreman.jiachengz135.chatgpt.site/guide">使用指南</a> ·
-  <a href="https://github.com/zhoujiacheng1031/Model-Foreman/releases/tag/v1.0.1">下载 v1.0.1</a>
+  <a href="https://github.com/zhoujiacheng1031/Model-Foreman/releases/tag/v2.0.0">下载 v2.0.0</a>
 </p>
 
 <p align="center">macOS Apple Silicon · Windows x64</p>
@@ -21,12 +21,14 @@ Model Foreman 是本地优先的多模型、跨 Agent 开发编排工具。你�
 
 规划、执行和审查可以使用不同的模型与执行器，各自配置推理强度、提示词和 Skill。Foreman 负责它们之间的任务分配、上下文传递、依赖调度、结果汇总与运行恢复。
 
-## v1.0.1：更清楚地配置、查找和接续任务
+## v2.0.0：从对话澄清到确认执行
 
-- **流程总览**：在「设置 → 角色与流程」查看执行配置数量、Harness、串行或并行调度及返工链路；点击节点直达配置，按需展开模型与规则。
-- **任务检索**：运行记录支持关键词、项目和状态组合筛选，并分别统计待交付与已交付任务；未匹配时可以清除筛选。
-- **交付状态**：侧栏、最近任务、运行记录与详情统一显示「待交付／已交付／已放弃」，执行完成后可直接进入交付向导。
-- **恢复与布局**：失败任务提供接续入口，首次打开默认显示日志；详情页签按任务保存。分支使用背景标签，设置与窄窗口布局保持一致。
+- **主对话工作区**：保留六个工作入口与项目树，统一任务、文件、变更、目标、记忆和设置的样式；项目协作收纳在摘要中。输入框随内容伸缩，长文本在框内滚动。
+- **主助手与任务分工**：主助手负责这段对话的理解、讨论和委派；任务的规划、执行、审核及并行成员分别配置。操作引导展示当前实际模型并直达配置。
+- **模型与推理强度**：按连接器、模型系列和具体型号分层选择，支持搜索直达；主助手型号与 effort 在同一弹层中一次应用，切换时保留兼容档位。
+- **先澄清，再确认指令**：需求不清时先追问；整理出的执行指令可编辑，点击确认后才创建任务。继续澄清会保存人工修改，过期或重复确认不会重复委派。
+- **连接器中心**：独立页面管理本机检测、登录、版本和更新入口，支持 Codex、Claude 与 Pi 对话历史导入；接入能力以本机检测结果为准。
+- **对话与任务管理**：提供重命名、置顶、归档与回收站；重做任务文档与阅读面板，分开展示独立验证、审核和交付状态。
 
 ## 强模型把关：先规划，再执行，独立审查
 
@@ -113,11 +115,11 @@ Foreman 在这些执行器之间维护统一的工作约定：
 长期目标支持时间、Token、费用与循环次数预算，保留子任务和运行记录；遇到阻塞或工作区变化时暂停推进或要求重新验证。费用按执行器报告的用量统计，正在进行的调用可能超出预算。
 
 <details>
-<summary>查看真实应用界面</summary>
+<summary>查看 2.0 示例界面</summary>
 
-![Model Foreman 1.0.1 运行记录与筛选](docs/images/run-history-1.0.1.png)
+![Model Foreman 2.0 主对话工作区](docs/images/conversation-2.0.0.jpg)
 
-![Model Foreman 1.0.1 角色与流程总览](docs/images/workflow-1.0.1.png)
+![Model Foreman 2.0 模型与推理强度选择](docs/images/model-picker-2.0.0.jpg)
 
 截图使用演示项目与模拟任务数据，展示实际应用界面。
 
@@ -125,29 +127,29 @@ Foreman 在这些执行器之间维护统一的工作约定：
 
 ## 安装与快速开始
 
-[v1.0.1 Release](https://github.com/zhoujiacheng1031/Model-Foreman/releases/tag/v1.0.1) 提供双端安装包、SHA-256 校验文件和构建校验记录。
+[v2.0.0 Release](https://github.com/zhoujiacheng1031/Model-Foreman/releases/tag/v2.0.0) 提供双端安装包、SHA-256 校验文件和构建校验记录。
 
 | 平台 | 安装包 |
 | --- | --- |
-| macOS Apple Silicon | [下载 DMG](https://github.com/zhoujiacheng1031/Model-Foreman/releases/download/v1.0.1/Model-Foreman-1.0.1-arm64.dmg) |
-| Windows x64 | [下载 EXE](https://github.com/zhoujiacheng1031/Model-Foreman/releases/download/v1.0.1/Model-Foreman-Setup-1.0.1-x64.exe) |
+| macOS Apple Silicon | [下载 DMG](https://github.com/zhoujiacheng1031/Model-Foreman/releases/download/v2.0.0/Model-Foreman-2.0.0-arm64.dmg) |
+| Windows x64 | [下载 EXE](https://github.com/zhoujiacheng1031/Model-Foreman/releases/download/v2.0.0/Model-Foreman-Setup-2.0.0-x64.exe) |
 
 完整改动见 [更新记录](CHANGELOG.md)。构建和包内校验范围见 Release 附件中的 verification.json；Windows 安装与界面尚未进行人工验收。
 
 macOS 安装包使用临时签名、尚未公证；首次打开可能需要在“系统设置 → 隐私与安全性”中选择“仍要打开”。Windows 安装程序未配置商业代码签名证书，SmartScreen 可能显示来源提示。
 
 1. 安装对应平台的已发布安装包，或按下方说明从源码运行。
-2. 安装并配置所用的 Codex CLI、Claude Code CLI 或 ZCode，在“设置 → 连接器”检查状态；ZCode 可使用独立 CLI，macOS 也可检测 Desktop 内置 CLI。
+2. 按首次安装引导连接所用客户端，也可从底部“连接器”进入独立管理页面，检查安装、登录、版本与模型目录。
 3. 打开本地 Git 仓库、空目录，或从 GitHub 克隆项目。
-4. 配置角色与模型，点击“新任务”，选择普通任务或长期目标并填写目标。
-5. 按批准策略检查计划、验证结果与 Diff，通过交付向导完成合并。
+4. 在主对话底部选择主助手型号与 effort，再通过“协作分工”配置任务角色；页头“操作引导”可随时回看。
+5. 先讨论并澄清需求，检查或编辑执行指令，确认后委派；按批准策略检查计划、验证结果与 Diff，通过交付向导完成合并。
 
 ## 本地开发与打包
 
 需要 Node.js 22+、Git，以及所用的本地执行器。
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
@@ -155,7 +157,7 @@ npm run dev
 
 ```bash
 npm run typecheck
-npm test
+npm test -- --maxWorkers=2
 npm run build
 ```
 

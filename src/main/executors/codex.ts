@@ -5,10 +5,12 @@ import { ProcessExecutor } from './process-executor'
 import { resolveExecutable } from './executable-locator'
 import { buildCliEnvironment } from './cli-environment'
 import { commandInvocation } from './command-launch'
+import { NativeProtocolRunner } from './native-protocol'
 
 const execFileAsync = promisify(execFile)
 
 export class CodexExecutor extends ProcessExecutor implements AgentExecutor {
+  private readonly protocol = new NativeProtocolRunner()
   readonly kind = 'codex' as const
   private get executable() { return resolveExecutable(this.kind) }
 
@@ -22,13 +24,13 @@ export class CodexExecutor extends ProcessExecutor implements AgentExecutor {
         const login = commandInvocation(executable, ['login', 'status'], env)
         const status = await execFileAsync(login.command, login.args, { env, timeout: 4000 })
         const message = `${status.stdout}\n${status.stderr}`.trim()
-        const authenticated = /logged in/i.test(message)
+        const authenticated = codexAuthenticationStatus(message)
         return { installed: true, executable, version: stdout.trim(), authenticated,
-          authenticationMessage: authenticated ? message || '已登录' : message || 'CLI 已安装，但尚未登录' }
+          authenticationMessage: authenticated ? 'Codex 原生账号已登录。' : authenticated===false?'CLI 已安装，但尚未登录':'CLI 已安装，认证状态待确认。' }
       } catch (error) {
         const message = processErrorOutput(error)
-        return { installed: true, executable, version: stdout.trim(), authenticated: false,
-          authenticationMessage: message || 'CLI 已安装，但无法确认登录状态' }
+        return { installed: true, executable, version: stdout.trim(), authenticated: codexAuthenticationStatus(message,false),
+          authenticationMessage: 'CLI 已安装，登录状态需通过原生连接重新确认。' }
       }
     } catch {
       return { installed: false, executable, version: '未安装', authenticated: false, authenticationMessage: '未检测到独立安装的 Codex CLI' }
@@ -36,20 +38,12 @@ export class CodexExecutor extends ProcessExecutor implements AgentExecutor {
   }
 
   execute(request: ExecuteRequest) {
-    const sandbox = request.role === 'implementer' ? 'workspace-write' : 'read-only'
-    const args = [
-      'exec', '-', '--json', '--skip-git-repo-check', '-C', request.workspace,
-      '-m', request.model, '-s', sandbox,
-      '-c', `model_reasoning_effort=${JSON.stringify(request.effort)}`
-    ]
-    return this.runProcess(this.executable, args, request)
+    return this.protocol.execute(this.executable,'app-server',request)
   }
+  cancel(runId:string) { super.cancel(runId);this.protocol.cancel(runId) }
 
   preflight(request: ModelPreflightRequest) {
-    return this.runPreflightProcess(this.executable, [
-      'exec', '-', '--json', '--skip-git-repo-check', '-C', request.workspace, '-m', request.model, '-s', 'read-only',
-      '-c', `model_reasoning_effort=${JSON.stringify(request.effort)}`
-    ], request.workspace, 'Reply exactly OK. Do not inspect files and do not use tools.')
+    return this.protocol.execute(this.executable,'app-server',{...request,runId:'preflight',role:'planner',prompt:'Reply exactly OK. Do not inspect files and do not use tools.',emit(){}},45_000).then(()=>{})
   }
 
   protected extractOutput(raw: string): string {
@@ -65,6 +59,11 @@ export class CodexExecutor extends ProcessExecutor implements AgentExecutor {
     }
     return messages.at(-1) ?? raw.trim()
   }
+}
+
+export function codexAuthenticationStatus(message:string,successful=true):boolean|undefined {
+  if(/not logged in|not authenticated|login required/i.test(message))return false
+  return successful&&/logged in/i.test(message)?true:undefined
 }
 
 function processErrorOutput(error: unknown): string {

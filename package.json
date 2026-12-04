@@ -1,6 +1,6 @@
 {
   "name": "model-foreman",
-  "version": "1.0.1",
+  "version": "2.0.0",
   "private": true,
   "description": "Local-first multi-model planning, implementation, and review workbench",
   "author": "Model Foreman",
@@ -88,6 +88,9 @@
     "dmg": {
       "title": "Model Foreman ${version}",
       "artifactName": "Model-Foreman-${version}-${arch}.${ext}"
+    },
+    "toolsets": {
+      "nsis": "1.2.1"
     }
   }
 }

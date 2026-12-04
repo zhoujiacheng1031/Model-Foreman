@@ -7,8 +7,8 @@ const styles = fs.readFileSync(path.resolve('src/renderer/src/styles.css'), 'utf
 
 describe('workflow settings placement and readable runtime output', () => {
   it('uses an opaque dark console for expanded logs', () => {
-    expect(styles).toMatch(/\.event-panel \.terminal-log\s*\{[^}]*background:#111319[^}]*color:#d8dce7/)
-    expect(styles).toMatch(/\.event-panel \.model-output-card pre\s*\{[^}]*background:#111319[^}]*color:#edf0f6/)
+    expect(styles).toMatch(/\.event-panel \.terminal-log\s*\{[^}]*background:var\(--surface\)[^}]*color:var\(--ink\)/)
+    expect(styles).toMatch(/\.event-panel \.model-output-card pre\s*\{[^}]*background:var\(--surface\)[^}]*color:var\(--ink\)/)
   })
 
   it('moves role and workflow configuration into settings', () => {

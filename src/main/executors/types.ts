@@ -2,6 +2,7 @@ import type { Effort, ExecutorKind, RoleKey, RunEvent } from '../../shared/contr
 
 export interface ExecuteRequest {
   executionId?: string
+  stream?: boolean
   runId: string
   role: RoleKey
   model: string

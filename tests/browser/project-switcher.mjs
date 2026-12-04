@@ -1,0 +1,28 @@
+export async function verifyProjectSwitcher(page,{output}){
+  const fs=await import('node:fs/promises')
+  await page.goto(`http://127.0.0.1:5188/tests/visual-harness.html?scenario=conversation-steering&case=compact-project-menu-${Date.now()}&context-fixture=rich`)
+  await page.waitForSelector('.workspace-new-chat')
+  await page.waitForFunction(()=>document.querySelectorAll('.workspace-project-name').length===2)
+  await page.fill('textarea[aria-label="给主助手发送消息"]','切换菜单时保留草稿。')
+  await page.click('button[aria-label="添加或打开项目"]');await page.waitForSelector('.project-switcher')
+  const geometry=await page.evaluate(()=>{const menu=document.querySelector('.project-switcher'),rect=menu.getBoundingClientRect();return{width:rect.width,height:rect.height,modal:!!document.querySelector('dialog[open]'),oldDashboard:!!document.querySelector('.delivery-control,.project-picker'),focused:document.activeElement?.getAttribute('aria-label'),actions:menu.textContent}})
+  if(geometry.width>350||geometry.height>450||geometry.modal||geometry.oldDashboard||geometry.focused!=='搜索项目'||!geometry.actions.includes('打开文件夹'))throw Error('Project chooser is still a dashboard '+JSON.stringify(geometry))
+  await page.fill('input[aria-label="搜索项目"]','secondary')
+  const matches=await page.evaluate(()=>document.querySelectorAll('.project-switcher nav button').length)
+  if(matches!==1)throw Error('Project search failed')
+  await page.press('input[aria-label="搜索项目"]','Escape');await page.waitForFunction(()=>!document.querySelector('.project-switcher'))
+  const draft=await page.evaluate(()=>document.querySelector('textarea[aria-label="给主助手发送消息"]').value)
+  if(draft!=='切换菜单时保留草稿。')throw Error('Opening project menu lost draft')
+  await page.click('button[aria-label="切换项目"]');await page.waitForSelector('.project-switcher')
+  await page.click('.project-switcher nav button[title="/workspace/secondary"]');await page.waitForFunction(()=>document.querySelector('.workspace-project.current .workspace-project-name')?.title==='/workspace/secondary'&&!document.querySelector('.project-switcher'))
+  if(await page.evaluate(()=>document.querySelector('.statusbar-branch span').textContent!=='develop'))throw Error('Project switch failed to update branch status')
+  await page.click('button[aria-label="切换项目"]');await page.click('.project-switcher nav button[title="/workspace/demo"]');await page.waitForFunction(()=>document.querySelector('textarea[aria-label="给主助手发送消息"]')?.value==='切换菜单时保留草稿。')
+  // Override only the local fixture bridge to exercise native-open and clone feedback paths.
+  await page.evaluate(()=>{if(location.hostname!=='127.0.0.1')throw Error('Fixture only');window.projectSwitchQA={opens:0,clones:[]};window.foreman.chooseWorkspace=async()=>{window.projectSwitchQA.opens++;return '/workspace/secondary'};window.foreman.cloneGitHubRepository=async url=>{window.projectSwitchQA.clones.push(url);throw Error('克隆失败：请检查当前凭据')};})
+  await page.click('button[aria-label="添加或打开项目"]');await page.click('.project-switcher-actions button:nth-child(1)');await page.waitForFunction(()=>document.querySelector('.workspace-project.current .workspace-project-name')?.title==='/workspace/secondary'&&!document.querySelector('.project-switcher'))
+  await page.click('button[aria-label="添加或打开项目"]');await page.click('.project-switcher-actions button:nth-child(2)');await page.fill('input[aria-label="GitHub 仓库地址"]','https://github.com/example/repo');await page.click('.project-switcher form button.primary');await page.waitForSelector('.project-switcher-error')
+  const failure=await page.evaluate(()=>({error:document.querySelector('.project-switcher-error').textContent,qa:window.projectSwitchQA,project:document.querySelector('.workspace-project.current .workspace-project-name').title}))
+  if(!failure.error.includes('当前凭据')||failure.qa.opens!==1||failure.qa.clones.length!==1||failure.project!=='/workspace/secondary')throw Error('Project open/clone feedback failed '+JSON.stringify(failure))
+  await page.press('input[aria-label="GitHub 仓库地址"]','Escape');await page.click('button[aria-label="添加或打开项目"]');await page.waitForSelector('.project-switcher');await page.screenshot({path:`${output}/project-menu.png`});await page.press('input[aria-label="搜索项目"]','Escape')
+  const report={status:'passed',fixture:true,geometry,matches,draft,failure};await fs.writeFile(`${output}/project-switcher.json`,JSON.stringify(report,null,2));return{status:'passed',geometry,openAndCloneFailure:'passed'}
+}

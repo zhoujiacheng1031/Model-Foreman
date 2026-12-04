@@ -1,0 +1,17 @@
+.task-workflow-picker { margin: 14px 0 0; padding: 0; border: 0; min-width: 0; }
+.task-workflow-picker legend { padding: 0 0 8px; color: var(--muted); font-size: var(--font-sm); }
+.task-workflow-picker > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.task-workflow-picker label { min-width: 0; padding: 12px; display: grid; align-content: start; gap: 7px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.task-workflow-picker label.selected { border-color: var(--accent-line); background: var(--accent-soft); }
+.task-workflow-picker label > span { display: flex; align-items: center; gap: 7px; }
+.task-workflow-picker input, .review-skip-ack input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); flex-shrink: 0; }
+.task-workflow-picker b { font-size: var(--font-body); }
+.task-workflow-picker small { color: var(--muted); font-size: var(--font-sm); line-height: 1.5; overflow-wrap: anywhere; }
+.review-delivery-gate { display: grid; gap: 12px; margin-top: 14px; }
+.review-delivery-gate .review-skip-ack { display: flex; flex-direction: row; align-items: flex-start; gap: 9px; font-size: var(--font-body); line-height: 1.5; }
+.review-skip-ack input { margin-top: 2px; }
+.review-reverify { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; color: var(--muted); font-size: var(--font-sm); }
+.review-reverify > span { flex: 1 1 220px; }
+.github-repair-entry { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-top:12px; padding:12px; border:1px solid var(--line); border-radius:8px; color:var(--muted); font-size:var(--font-sm); }
+.github-repair-entry > span { flex:1 1 220px; line-height:1.6; }
+@media (max-width: 600px) { .task-workflow-picker > div { grid-template-columns: 1fr; } }

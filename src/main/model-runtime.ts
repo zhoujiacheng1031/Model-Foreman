@@ -1,6 +1,6 @@
 import type { Effort, ExecutorKind, ModelCapabilityResult, ModelCapabilityScan, ModelCapabilityTarget, ModelRuntimeStatus, RoleConfig } from '../shared/contracts'
 import type { ExecutorRegistry } from './executors/registry'
-import { executorLabel, effortLabel, modelLabel } from '../shared/executors'
+import { executorLabel, effortLabel, modelLabel, usesNativeEffort } from '../shared/executors'
 
 type ModelConfig = Pick<RoleConfig, 'executor' | 'model' | 'effort'>
 type FailureCategory = Exclude<ModelRuntimeStatus['category'], 'ready'>
@@ -13,6 +13,8 @@ export class ModelPreflightError extends Error {
 export class ModelRuntimeGate {
   private readonly cache = new Map<string, { expires: number; status: ModelRuntimeStatus }>()
   private readonly pending = new Map<string, Promise<ModelRuntimeStatus>>()
+  private readonly activeChecks = new Set<Promise<ModelRuntimeStatus>>()
+  isChecking(): boolean { return this.activeChecks.size > 0 }
   constructor(private readonly registry: ExecutorRegistry, private readonly cacheMs = 10 * 60_000) {}
 
   async ensure(config: ModelConfig, workspace: string): Promise<ModelRuntimeStatus> {
@@ -22,18 +24,21 @@ export class ModelRuntimeGate {
   }
 
   async check(config: ModelConfig, workspace: string): Promise<ModelRuntimeStatus> {
-    const key = `${config.executor}\0${config.model}\0${config.effort}${config.executor === 'zcode' ? '\0' + workspace : ''}`
+    const configuration=this.registry.configurationKey(config.executor)
+    const key = `${config.executor}\0${config.model}\0${config.effort}${usesNativeEffort(config.executor) ? '\0' + workspace : ''}\0${configuration}`
     const cached = this.cache.get(key)
-    if (config.executor !== 'zcode' && cached && cached.expires > Date.now()) return { ...cached.status, cached: true }
+    if (!usesNativeEffort(config.executor) && cached && cached.expires > Date.now()) return { ...cached.status, cached: true }
     const existing = this.pending.get(key)
     if (existing) return existing
-    const operation = this.inspect(config, workspace)
+    const operation = this.registry.withConfiguration(config.executor,()=>this.inspect(config, workspace)).then(status=>configuration===this.registry.configurationKey(config.executor)?status:failure(config,'unknown','连接器运行配置已变化，请重新验证当前连接。'))
+    this.activeChecks.add(operation)
     this.pending.set(key, operation)
     try {
       const status = await operation
-      if (config.executor !== 'zcode' && status.available && this.pending.get(key) === operation) this.cache.set(key, { expires: Date.now() + this.cacheMs, status })
+      if(configuration!==this.registry.configurationKey(config.executor))return failure(config,'unknown','连接器运行配置已变化，请重新验证当前连接。')
+      if (!usesNativeEffort(config.executor) && status.available && this.pending.get(key) === operation) this.cache.set(key, { expires: Date.now() + this.cacheMs, status })
       return status
-    } finally { if (this.pending.get(key) === operation) this.pending.delete(key) }
+    } finally { this.activeChecks.delete(operation); if (this.pending.get(key) === operation) this.pending.delete(key) }
   }
 
   private async inspect(config: ModelConfig, workspace: string): Promise<ModelRuntimeStatus> {
@@ -44,7 +49,7 @@ export class ModelRuntimeGate {
     try {
       await executor.preflight?.({ model: config.model, effort: config.effort, workspace })
       const status: ModelRuntimeStatus = { kind: config.executor, model: config.model, effort: config.effort, available: true,
-        category: 'ready', message: `${modelLabel(config.model)} · ${effortLabel(config.effort)} 已通过远端 API 预检${config.executor === 'zcode' ? '；模型与推理选项由 ZCode 自身配置管理' : ''}`, checkedAt: new Date().toISOString(), cached: false }
+        category: 'ready', message: `${modelLabel(config.model)} · ${effortLabel(config.effort)} 已通过远端 API 预检${usesNativeEffort(config.executor) ? `；模型与推理选项由 ${executorLabel(config.executor)} 自身配置管理` : ''}`, checkedAt: new Date().toISOString(), cached: false }
       return status
     } catch (error) {
       const raw = error instanceof Error ? error.message : String(error)
@@ -63,13 +68,13 @@ export class ModelRuntimeGate {
       } else unique.set(key, { kind: target.executor, model: target.model, roles: target.role ? [target.role] : [] })
     }
     const models = await mapWithConcurrency([...unique.values()], 2, async (target): Promise<ModelCapabilityResult> => {
-      const candidateEfforts = target.kind === 'zcode' ? ['default'] as Effort[] : target.kind === 'custom' ? ['medium'] as Effort[] : allEfforts
+      const candidateEfforts = usesNativeEffort(target.kind) ? ['default'] as Effort[] : target.kind === 'custom' ? ['medium'] as Effort[] : allEfforts
       const checks = await mapWithConcurrency(candidateEfforts, 2, (effort) => this.check({ executor: target.kind, model: target.model, effort }, workspace))
       const supportedEfforts = checks.filter((check) => check.available).map((check) => check.effort)
       const availability = supportedEfforts.length === candidateEfforts.length ? 'available' : supportedEfforts.length ? 'partial' : 'unavailable'
       const failures = [...new Set(checks.filter((check) => !check.available).map((check) => check.message))]
       const message = availability === 'available'
-        ? target.kind === 'zcode' ? 'ZCode 原生当前模型预检通过；推理设置由原生客户端管理' : `远程 API 可用，${candidateEfforts.length} 档推理强度全部通过`
+        ? usesNativeEffort(target.kind) ? `${executorLabel(target.kind)} 当前模型预检通过；推理设置由原生客户端管理` : `远程 API 可用，${candidateEfforts.length} 档推理强度全部通过`
         : availability === 'partial'
           ? `远程 API 可用，${supportedEfforts.length} / ${candidateEfforts.length} 档推理强度通过`
           : failures[0] || '没有可用的模型与推理强度组合'

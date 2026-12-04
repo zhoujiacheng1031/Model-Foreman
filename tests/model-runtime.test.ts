@@ -45,7 +45,10 @@ describe('ModelRuntimeGate', () => {
     const executor = new DelayedExecutor(); const gate = new ModelRuntimeGate(new ExecutorRegistry([executor]))
     const config = { executor: 'codex' as const, model: 'gpt-test', effort: 'low' as const }
     const first = gate.check(config, '/tmp')
-    await Promise.resolve(); await Promise.resolve(); gate.invalidate('codex'); release(); await first
+    await Promise.resolve(); await Promise.resolve(); gate.invalidate('codex')
+    expect(gate.isChecking()).toBe(true)
+    release(); await first
+    expect(gate.isChecking()).toBe(false)
     expect((await gate.check(config, '/tmp')).cached).toBe(false); expect(executor.calls).toBe(2)
   })
 

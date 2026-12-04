@@ -2,7 +2,7 @@ import type { RunStatus, RunSummary } from '../../shared/contracts'
 
 const phaseLabels: Record<RunStatus, string> = {
   queued: '准备隔离环境', planning: '规划中', awaiting_approval: '等待规划批准',
-  implementing: '执行中', verifying: '验证中', reviewing: '审核中',
+  implementing: '正在实现', verifying: '验证中', reviewing: '审核中',
   awaiting_review_approval: '等待审核批准', paused: '已暂停',
   completed: '待交付', failed: '失败', cancelled: '已取消'
 }
@@ -45,9 +45,9 @@ export function filterRuns(runs: RunSummary[], filters: { project: string; statu
   })
 }
 
-export type RunDetailTab = 'overview' | 'plan' | 'evidence' | 'resources' | 'logs' | 'delivery'
+export type RunDetailTab = 'overview' | 'plan' | 'evidence' | 'verification' | 'resources' | 'logs' | 'delivery'
 export function initialRunTab(run?: RunState, savedTab?: string | null): RunDetailTab {
   if (run?.status === 'awaiting_approval') return 'plan'
-  if (savedTab && ['overview', 'plan', 'evidence', 'resources', 'logs', 'delivery'].includes(savedTab)) return savedTab as RunDetailTab
-  return run?.status === 'failed' ? 'logs' : 'overview'
+  if (savedTab && ['overview', 'plan', 'evidence', 'verification', 'resources', 'logs', 'delivery'].includes(savedTab)) return savedTab as RunDetailTab
+  return run?.status === 'failed' ? 'logs' : run && ['implementing', 'verifying', 'reviewing'].includes(run.status) ? 'evidence' : 'overview'
 }

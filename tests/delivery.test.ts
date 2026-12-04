@@ -7,6 +7,7 @@ import type { PreparedWorkspace, WorkspaceManager } from '../src/main/workspace/
 class FakeWorkspaceManager implements WorkspaceManager {
   merged = false
   discarded = false
+  async assertDeliveryEvidence() {}
   async prepare(): Promise<PreparedWorkspace> {
     return { path: '/tmp/test', branch: 'foreman/test', baseCommit: 'base', isolated: true, sourceDirty: false, initializedRepository: false }
   }
@@ -30,6 +31,37 @@ class GuidedWorkspace extends FakeWorkspaceManager {
 }
 
 describe('DeliveryService', () => {
+  it.each(['paused', 'awaiting_review_approval'] as const)('已停止的 %s 任务可以放弃并标记取消', async status => {
+    const database = new ForemanDatabase(':memory:', process.cwd())
+    const manager = new FakeWorkspaceManager()
+    const run = preparedRun(database, status)
+    const result = await new DeliveryService(database, manager, () => {}).discard(run.id)
+    expect(result).toMatchObject({ status: 'cancelled', resolution: 'discarded' })
+    expect(manager.discarded).toBe(true)
+  })
+
+  it('清理失败时保留待交付状态，不能提前记录完成事件', async () => {
+    const database = new ForemanDatabase(':memory:', process.cwd())
+    const manager = new GuidedWorkspace()
+    manager.mergedCommit = true
+    manager.cleanupMerged = async () => { throw new Error('工作区还有未保存修改') }
+    const run = preparedRun(database, 'completed')
+    const events: string[] = []
+    const service = new DeliveryService(database, manager, event => events.push(event.message))
+    await expect(service.executeStep(run.id, 'cleanup')).rejects.toThrow('未保存修改')
+    expect(events).not.toContain('已完成交付清理')
+    expect(database.getRun(run.id)?.run.resolution ?? 'open').toBe('open')
+  })
+  it('已经合并后恢复用户改动不因任务证据后来失效而被阻止', async () => {
+    const database = new ForemanDatabase(':memory:', process.cwd())
+    const manager = new GuidedWorkspace()
+    manager.mergedCommit = true; manager.protectedRef = 'stash@{0}'; manager.sourceChanges = { staged: 0, unstaged: 0, untracked: 0 }
+    const run = preparedRun(database, 'completed')
+    database.invalidateRunEvidence(run.id, false)
+    await new DeliveryService(database, manager, () => {}).executeStep(run.id, 'restore_source')
+    expect(manager.protectedRef).toBeUndefined()
+    expect(manager.sourceChanges.untracked).toBe(1)
+  })
   it('合并后记录交付状态和事件', async () => {
     const database = new ForemanDatabase(':memory:', process.cwd())
     const manager = new FakeWorkspaceManager()
@@ -97,7 +129,10 @@ describe('DeliveryService', () => {
 function preparedRun(database: ForemanDatabase, status: RunSummary['status']): RunSummary {
   const run = database.createRun({ title: '交付测试', objective: '测试', workspace: process.cwd() })
   database.updateRun(run.id, {
-    status, executionWorkspace: '/tmp/test', branch: 'foreman/test', baseCommit: 'base', isolated: true
+    status, executionWorkspace: '/tmp/test', branch: 'foreman/test', baseCommit: 'base', isolated: true,
+    implementationReport: { summary: '完成', filesChanged: ['new.txt'], commandsRun: [], unresolved: [] },
+    reviewDecision: { verdict: 'approved', summary: '通过', findings: [], confidence: 1 },
+    verification: { origin: 'foreman-local-verifier', status: 'passed', passed: true, commit: 'base', workspaceFingerprint: 'fixture', contentTree: 'fixture', startedAt: '', completedAt: '', checks: [{ command: 'check', exitCode: 0, passed: true, durationMs: 1, output: 'ok' }] }
   })
   return database.getRun(run.id)!.run
 }

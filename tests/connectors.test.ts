@@ -11,28 +11,28 @@ const settings = defaultSettings('/repo')
 const capability: ExecutorCapability = { kind: 'claude', installed: true, executable: 'claude', version: '2', authenticated: false, authenticationMessage: 'CLI installed, not logged in' }
 const previous: ModelCapabilityScan = { checkedAt: '2026-10-01T00:00:00Z', models: [{kind:'claude',model:'sonnet',roles:[],availability:'available',supportedEfforts:['low'],checks:[],message:'old pass'}] }
 const props = {
-  settings, capabilities: [capability], environment: {desktops:[{kind:'claude' as const,installed:true,appName:'Claude',appPath:'/apps/Claude',handoff:'launcher' as const,message:''}],skills:[],scannedAt:''},
+  onChange() {}, settings, capabilities: [capability], environment: {desktops:[{kind:'claude' as const,installed:true,appName:'Claude',appPath:'/apps/Claude',handoff:'launcher' as const,message:''}],skills:[],scannedAt:''},
   scan: previous, checking: false, checkingKind: null, scanError: '', onSelect() {}, onScan() {}, onRefresh() {}, onDesktop() {}, onWorkflow() {}, onCatalog() {}, customEditor: createElement('div',null,'API 配置表单')
 }
 
 describe('connector status ownership', () => {
   it('separates installed CLI and Desktop from missing authentication and historical model success', () => {
     const html = renderToStaticMarkup(createElement(ConnectorsView,{...props,kind:'claude'}))
-    expect(html).toContain('Claude Code连接状态')
-    expect(html).toContain('账户认证')
-    expect(html).toContain('未登录')
-    expect(html).toContain('已安装')
-    expect(html).toContain('打开 Desktop')
+    expect(html).toContain('Claude Code连接器详情')
+    expect(html).toContain('连接与账号')
+    expect(html).toContain('需要登录')
+    expect(html).toContain('运行环境')
+    expect(html).toContain('打开桌面客户端')
     expect(html).not.toContain('>上次检测通过</em>')
     expect(html).not.toContain('API 配置表单')
-    expect(html).not.toContain('Codex CLI连接状态')
+    expect(html).not.toContain('Codex CLI连接器详情')
   })
 
   it('shows a native authentication check as pending rather than inventing a signed-in state', () => {
     const html = renderToStaticMarkup(createElement(ConnectorsView,{...props,kind:'zcode',capabilities:[{...capability,kind:'zcode',authenticated:undefined}]}))
-    expect(html).toContain('待预检')
-    expect(html).toContain('原生配置管理')
-    expect(html).toContain('原生默认')
+    expect(html).toContain('待验证')
+    expect(html).toContain('Skill 沿用原生客户端设置')
+    expect(html).toContain('当前模型')
     expect(html).not.toContain('已登录')
     expect(html).not.toContain('候选模型目录')
   })
@@ -40,9 +40,21 @@ describe('connector status ownership', () => {
   it('opens API configuration inside the same owner without rendering unrelated native diagnostics', () => {
     const html = renderToStaticMarkup(createElement(ConnectorsView,{...props,kind:'custom'}))
     expect(html).toContain('API 配置表单')
-    expect(html).not.toContain('账户认证')
-    expect(html).not.toContain('打开 Desktop')
-    expect(html.match(/role="radiogroup"/g)).toHaveLength(1)
+    expect(html).not.toContain('连接与账号')
+    expect(html).not.toContain('打开桌面客户端')
+    expect(html).toContain('已添加的连接器')
+  })
+
+  it('shows actionable login and recheck beside a native authentication failure',()=>{
+    const scan:ModelCapabilityScan={checkedAt:'2026-11-27',models:[{kind:'cursor',model:'connector-default',roles:[],availability:'unavailable',supportedEfforts:[],message:'authentication required',checks:[]}]}
+    const html=renderToStaticMarkup(createElement(ConnectorsView,{...props,kind:'cursor',capabilities:[{...capability,kind:'cursor',authenticated:undefined}],scan}))
+    expect(html).toContain('需要登录')
+    expect(html).toContain('连接账号')
+    expect(html).toContain('复制默认登录命令')
+    expect(html).toContain('官方帮助')
+    expect(html).toContain('登录后重新检测')
+    expect(html).toContain('agent login')
+    expect(html).not.toContain('>已登录<')
   })
 
   it('retains the original timestamps and evidence of connectors outside a targeted scan', () => {

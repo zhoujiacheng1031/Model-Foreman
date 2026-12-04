@@ -4,6 +4,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, extname, join, resolve, win32 } from 'node:path'
 import { promisify } from 'node:util'
 import type { AgentEnvironment, AgentSkill, DesktopCapability, ExecutorKind, SkillScope } from '../shared/contracts'
+import { executorLabel } from '../shared/executors'
 
 interface EnvironmentOptions {
   home?: string
@@ -20,6 +21,21 @@ interface SkillLocation {
 }
 
 const execFileAsync = promisify(execFile)
+
+/** Read bundle metadata without launching the desktop client. Unknown formats stay unknown. */
+export async function desktopVersion(appPath: string): Promise<string | undefined> {
+  if (!appPath.endsWith('.app')) return
+  try {
+    const data = await readFile(join(appPath,'Contents','Info.plist'))
+    const xml = data.toString('utf8').match(/<key>CFBundleShortVersionString<\/key>\s*<string>([^<>]+)<\/string>/)?.[1]
+    if (xml && /^[\w.+-]{1,80}$/.test(xml)) return xml
+    if (process.platform === 'darwin' && data.subarray(0,6).toString() === 'bplist') {
+      const { stdout } = await execFileAsync('/usr/libexec/PlistBuddy',['-c','Print :CFBundleShortVersionString',join(appPath,'Contents','Info.plist')],{timeout:1500})
+      const version = stdout.trim()
+      if (/^[\w.+-]{1,80}$/.test(version)) return version
+    }
+  } catch { /* Absence of readable version metadata does not mean the app is missing. */ }
+}
 
 export class AgentEnvironmentService {
   private readonly home: string
@@ -39,9 +55,12 @@ export class AgentEnvironmentService {
 
   async probeDesktops(): Promise<DesktopCapability[]> {
     return Promise.all([
-      this.probeDesktop('codex', ['ChatGPT.app', 'Codex.app', 'ChatGPT.exe', 'Codex.exe', 'ChatGPT.lnk', 'Codex.lnk']),
+      this.probeDesktop('codex', ['Codex.app', 'ChatGPT.app', 'Codex.exe', 'ChatGPT.exe', 'Codex.lnk', 'ChatGPT.lnk']),
       this.probeDesktop('claude', ['Claude.app', 'Claude.exe', 'Claude.lnk']),
-      this.probeDesktop('zcode', ['ZCode.app', 'ZCode.exe', 'ZCode.lnk'])
+      this.probeDesktop('zcode', ['ZCode.app', 'ZCode.exe', 'ZCode.lnk']),
+      this.probeDesktop('opencode', ['OpenCode.app','OpenCode.exe','OpenCode.lnk']),
+      this.probeDesktop('antigravity', ['Antigravity.app','Antigravity.exe','Antigravity.lnk']),
+      this.probeDesktop('cursor', ['Cursor.app','Cursor.exe','Cursor.lnk'])
     ])
   }
 
@@ -80,6 +99,7 @@ export class AgentEnvironmentService {
         if (await exists(appPath)) {
           return {
             kind, installed: true, appName: appName.replace(/\.(?:app|exe|lnk)$/i, ''), appPath,
+            version: await desktopVersion(appPath),
             handoff: kind === 'claude' ? 'cli-session' : 'launcher',
             message: kind === 'claude' ? '可打开 Desktop；交互式 CLI 会话支持 /desktop 接管' : '可打开 Desktop；自动任务继续由 SDK/CLI 执行'
           }
@@ -89,7 +109,7 @@ export class AgentEnvironmentService {
     const store = await windowsStoreDesktop(kind)
     if (store) return store
     return {
-      kind, installed: false, appName: kind === 'codex' ? 'ChatGPT / Codex' : kind === 'zcode' ? 'ZCode' : 'Claude', appPath: '',
+      kind, installed: false, appName: kind === 'codex' ? 'ChatGPT / Codex' : executorLabel(kind), appPath: '',
       handoff: kind === 'claude' ? 'cli-session' : 'launcher', message: '未在系统应用目录中检测到'
     }
   }
@@ -249,6 +269,9 @@ function defaultApplicationRoots(home: string): string[] {
     win32.join(local, 'Programs', 'Codex'),
     win32.join(local, 'Programs', 'Claude'),
     win32.join(local, 'Programs', 'ZCode'),
+    win32.join(local, 'Programs', 'OpenCode'),
+    win32.join(local, 'Programs', 'Antigravity'),
+    win32.join(local, 'Programs', 'cursor'),
     win32.join(roaming, 'Microsoft', 'Windows', 'Start Menu', 'Programs')
   ]
 }

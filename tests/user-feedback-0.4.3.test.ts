@@ -5,32 +5,32 @@ import { describe, expect, it } from 'vitest'
 const root = process.cwd()
 
 describe('0.4.3 project hierarchy and workflow polish', () => {
-  it('organizes sidebar tasks under collapsible projects named from workspace paths', async () => {
+  it('keeps the project picker while grouping task commands by state', async () => {
     const app = await readFile(join(root, 'src', 'renderer', 'src', 'App.tsx'), 'utf8')
 
     expect(app).toContain('sidebarProjects')
-    expect(app).toContain('project-run-group')
-    expect(app).toContain('<ProjectHeading workspace={project.workspace}')
-    expect(app).toContain('workspaceName(project.workspace)')
-    expect(app).toContain('project.tasks.map')
+    expect(app).toContain('<TaskCommandSidebar')
+    expect(app).toContain('onProjects={openProjectMenu}')
+    expect(app).toContain('<ProjectSwitcher workspace={settings.workspace}')
+    expect(app).toContain('workspace={settings?.workspace')
   })
 
   it('lets run history filter tasks by project', async () => {
     const app = await readFile(join(root, 'src', 'renderer', 'src', 'App.tsx'), 'utf8')
     const history = app.slice(app.indexOf('function RunHistoryView'), app.indexOf('function GoalView'))
 
-    expect(history).toContain('run-project-filter')
+    expect(history).toContain('cross-project-filter')
     expect(history).toContain('visibleRuns')
     expect(history).toContain('workspaceName(run.workspace)')
   })
 
-  it('organizes memory by project and uses collapsible task archives', async () => {
+  it('scopes project knowledge once and keeps provenance in its detail', async () => {
     const app = await readFile(join(root, 'src', 'renderer', 'src', 'App.tsx'), 'utf8')
-    const memory = app.slice(app.indexOf('function MemoryView'), app.indexOf('function MemoryConfiguration'))
+    const memory = await readFile(join(root, 'src', 'renderer', 'src', 'project-knowledge.tsx'), 'utf8')
 
-    expect(memory).toContain('memory-project-filter')
-    expect(memory).toContain('memory-project-group')
-    expect(memory).toContain('<details className="memory-task-group"')
+    expect(memory).toContain('entry.workspace===workspace')
+    expect(memory).toContain('knowledge-layout')
+    expect(memory).toContain('knowledge-source-details')
     expect(memory).toContain('<summary>')
   })
 

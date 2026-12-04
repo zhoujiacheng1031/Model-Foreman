@@ -6,13 +6,34 @@ import type { RunSummary } from '../../shared/contracts'
 import type { PreparedWorkspace, WorkspaceDeliveryState, WorkspaceManager } from './types'
 import { ensureWorkspaceBaseline } from './bootstrap'
 import { AgentWorkspaces } from '../parallel/agent-workspaces'
+import { workspaceContentTree } from './content-tree'
+import { readWorkspaceChanges } from './changes'
 
 const execFileAsync = promisify(execFile)
 
 export class GitWorktreeManager implements WorkspaceManager {
   constructor(private readonly worktreeRoot: string) {}
 
+  async assertDeliveryEvidence(run: RunSummary): Promise<void> {
+    const { path } = await this.managed(run)
+    if (!run.verification?.contentTree) throw new Error('缺少验证时的文件快照，请先重新验证与审核。')
+    if ((await this.git(path, ['symbolic-ref', '--short', 'HEAD'])).trim() !== run.branch) throw new Error('任务分支已变化，请先检查工作区并重新验证与审核。')
+    if (await workspaceContentTree(path) !== run.verification.contentTree) throw new Error('任务文件在验证后发生变化，请先重新验证与审核。')
+  }
+
   async prepare(run: RunSummary): Promise<PreparedWorkspace> {
+    const key = resolve(run.workspace)
+    const previous = this.preparations.get(key) ?? Promise.resolve()
+    let release!: () => void
+    const current = new Promise<void>(resolve => { release = resolve })
+    this.preparations.set(key,current)
+    await previous
+    try { return await this.prepareExclusive(run) }
+    finally { release(); if (this.preparations.get(key) === current) this.preparations.delete(key) }
+  }
+
+  private readonly preparations = new Map<string,Promise<void>>()
+  private async prepareExclusive(run: RunSummary): Promise<PreparedWorkspace> {
     const baseline = await ensureWorkspaceBaseline(run.workspace)
     const { repository } = baseline
     const baseCommit = baseline.head
@@ -22,28 +43,13 @@ export class GitWorktreeManager implements WorkspaceManager {
     const path = join(projectWorktreeRoot, run.id)
     await this.ensureLocalExclude(repository)
     await mkdir(projectWorktreeRoot, { recursive: true })
-    await this.git(repository, ['worktree', 'add', '-b', branch, path, 'HEAD'])
+    await this.git(repository, ['worktree', 'add', '-b', branch, path, baseCommit])
     return { path, branch, baseCommit, isolated: true, sourceDirty, initializedRepository: baseline.initializedRepository }
   }
 
   async inspect(run: RunSummary) {
     const { path, baseCommit } = await this.managed(run)
-    await this.git(path, ['add', '-N', '--', '.'])
-    const [diff, stat, numstat] = await Promise.all([
-      this.git(path, ['diff', '--no-ext-diff', '--unified=3', baseCommit]),
-      this.git(path, ['diff', '--stat', baseCommit]),
-      this.git(path, ['diff', '--numstat', baseCommit])
-    ])
-    let additions = 0
-    let deletions = 0
-    let filesChanged = 0
-    for (const line of numstat.trim().split('\n').filter(Boolean)) {
-      const [added, deleted] = line.split('\t')
-      additions += Number.isFinite(Number(added)) ? Number(added) : 0
-      deletions += Number.isFinite(Number(deleted)) ? Number(deleted) : 0
-      filesChanged += 1
-    }
-    return { diff: limitDiff(diff), stat, filesChanged, additions, deletions }
+    return readWorkspaceChanges(path, baseCommit)
   }
 
   async merge(run: RunSummary) {
@@ -59,6 +65,7 @@ export class GitWorktreeManager implements WorkspaceManager {
       await this.git(path, ['-c', 'user.name=Model Foreman', '-c', 'user.email=local@model-foreman.invalid', '-c', 'commit.gpgSign=false', 'commit', '-m', `Model Foreman: ${commitTitle(run.title)}`])
     }
     const commit = (await this.git(path, ['rev-parse', 'HEAD'])).trim()
+    if (run.verification?.contentTree) await this.assertDeliveryEvidence(run)
     await this.git(repository, ['merge', '--ff-only', branch])
     let cleanupWarning: string | undefined
     try { await new AgentWorkspaces().cleanup(run, false); await this.cleanup(repository, path, branch, false) }
@@ -67,7 +74,7 @@ export class GitWorktreeManager implements WorkspaceManager {
   }
 
   async inspectDelivery(run: RunSummary): Promise<WorkspaceDeliveryState> {
-    const { path, branch } = await this.managed(run)
+    const { path, branch, baseCommit } = await this.managed(run)
     const repository = (await this.git(run.workspace, ['rev-parse', '--show-toplevel'])).trim()
     const [sourceStatus, taskStatus, sourceHead, branchHead, stashList] = await Promise.all([
       this.git(repository, ['status', '--porcelain']), this.git(path, ['status', '--porcelain']),
@@ -76,10 +83,12 @@ export class GitWorktreeManager implements WorkspaceManager {
     ])
     const marker = stashMarker(run.id)
     const protectedRef = stashList.split('\n').find((line) => line.endsWith(`\tOn ${(line.match(/On ([^:]+):/)?.[1] ?? '')}: ${marker}`) || line.includes(marker))?.split('\t')[0]
+    const taskHead = branchHead.trim()
+    const sourceContainsTask = (await this.git(repository, ['merge-base', taskHead, sourceHead.trim()])).trim() === taskHead
     return {
       sourceChanges: statusCounts(sourceStatus), taskChanges: statusCounts(taskStatus),
       sourceFiles: statusFiles(sourceStatus), taskFiles: statusFiles(taskStatus),
-      protectedRef, merged: sourceHead.trim() === branchHead.trim(), commit: branchHead.trim()
+      protectedRef, merged: sourceContainsTask && (taskHead !== baseCommit || !taskStatus.trim()), commit: taskHead
     }
   }
 
@@ -107,8 +116,24 @@ export class GitWorktreeManager implements WorkspaceManager {
       throw new Error(`源项目仍有已暂存 ${counts.staged} 个、未暂存 ${counts.unstaged} 个、未跟踪 ${counts.untracked} 个文件，请先完成交付向导的“保护已有改动”。`)
     }
     if ((await this.git(path, ['status', '--porcelain'])).trim()) throw new Error('任务改动尚未创建提交，请先完成交付向导的“创建任务提交”。')
+    if (run.verification?.contentTree) await this.assertDeliveryEvidence(run)
     await this.git(repository, ['merge', '--ff-only', branch])
     return (await this.git(repository, ['rev-parse', 'HEAD'])).trim()
+  }
+
+  async refreshSource(run: RunSummary): Promise<{ baseCommit: string }> {
+    const { path } = await this.managed(run)
+    const repository = (await this.git(run.workspace, ['rev-parse','--show-toplevel'])).trim()
+    await this.commitTask(run)
+    if (run.verification?.contentTree) await this.assertDeliveryEvidence(run)
+    const baseCommit = (await this.git(repository,['rev-parse','HEAD'])).trim()
+    try {
+      await this.git(path, ['-c','user.name=Model Foreman','-c','user.email=local@model-foreman.invalid','-c','commit.gpgSign=false','merge','--no-edit',baseCommit])
+    } catch {
+      await this.git(path,['merge','--abort']).catch(() => {})
+      throw new Error('更新交付基线发生冲突，源项目未修改；任务工作区与分支保留，请检查冲突后再验收。')
+    }
+    return { baseCommit }
   }
 
   async restoreSource(run: RunSummary): Promise<void> {
@@ -133,9 +158,9 @@ export class GitWorktreeManager implements WorkspaceManager {
     return {}
   }
 
-  private async git(cwd: string, args: string[]): Promise<string> {
+  private async git(cwd: string, args: string[], environment?: NodeJS.ProcessEnv): Promise<string> {
     try {
-      const { stdout } = await execFileAsync('git', ['-C', cwd, ...args], { timeout: 30_000, maxBuffer: 8 * 1024 * 1024 })
+      const { stdout } = await execFileAsync('git', ['-C', cwd, ...args], { timeout: 30_000, maxBuffer: 8 * 1024 * 1024, env: environment ? { ...process.env, ...environment } : process.env })
       return stdout
     } catch (error) {
       const detail = error as Error & { stderr?: string }
@@ -192,11 +217,6 @@ function slug(value: string): string {
 
 function commitTitle(value: string): string {
   return value.replace(/[\r\n]+/g, ' ').trim().slice(0, 72) || 'task changes'
-}
-
-function limitDiff(diff: string): string {
-  const limit = 2_000_000
-  return diff.length > limit ? `${diff.slice(0, limit)}\n\n[Diff 过大，已截断]` : diff
 }
 
 function cleanupMessage(error: unknown): string {

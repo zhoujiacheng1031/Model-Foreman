@@ -5,6 +5,7 @@ release/
 *.log
 .DS_Store
 coverage/
+/output/
 *.db
 *.db-shm
 *.db-wal

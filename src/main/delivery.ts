@@ -3,6 +3,9 @@ import { ForemanDatabase } from './storage/database'
 import type { WorkspaceManager } from './workspace/types'
 import type { MemoryModule } from './memory/types'
 import { ForemanMemoryModule } from './memory/memory-module'
+import { reviewDeliveryBlockers } from '../shared/review-policy'
+import { assertConversationScope } from './conversations/scope'
+import { runOperations } from './run-operations'
 
 type EventSink = (event: RunEvent) => void
 
@@ -19,10 +22,16 @@ export class DeliveryService {
   }
 
   async merge(runId: string): Promise<RunSummary> {
+    return runOperations(this.database).deliver(runId, '合并任务', () => this.mergeExclusive(runId))
+  }
+
+  private async mergeExclusive(runId: string): Promise<RunSummary> {
     const run = this.run(runId)
     if (run.status !== 'completed') throw new Error('只有通过审核的任务才能自动合并')
     if ((run.resolution ?? 'open') !== 'open') throw new Error('任务已经处理，不能重复合并')
+    if ((await this.workspaces.inspectDelivery?.(run))?.protectedRef) throw new Error('交付向导已临时保护源项目改动，请在向导中完成合并、恢复与清理。')
     const inspection = await this.workspaces.inspect(run)
+    await this.assertReady(run)
     const result = await this.workspaces.merge(run)
     return this.finalizeMerged(runId, inspection, result.commit, result.cleanupWarning)
   }
@@ -68,30 +77,51 @@ export class DeliveryService {
   }
 
   async executeStep(runId: string, action: DeliveryGuideAction): Promise<DeliveryGuide | RunSummary> {
+    return runOperations(this.database).deliver(runId, deliveryActionMessage(action).replace(/^已/, ''), () => this.executeStepExclusive(runId, action))
+  }
+
+  private async executeStepExclusive(runId: string, action: DeliveryGuideAction): Promise<DeliveryGuide | RunSummary> {
     const run = this.run(runId)
     const guide = await this.guide(runId)
+    if (['protect_source', 'commit_task', 'merge_branch'].includes(action)) await this.assertReady(run)
     if (guide.steps.find((step) => step.key === action)?.status !== 'ready') throw new Error('该交付步骤尚未就绪，请按顺序完成前置步骤')
     if (action === 'protect_source') await required(this.workspaces.protectSource, '保护源项目改动').call(this.workspaces, run)
     if (action === 'commit_task') await required(this.workspaces.commitTask, '创建任务提交').call(this.workspaces, run)
     if (action === 'merge_branch') await required(this.workspaces.mergeCommitted, '合并任务分支').call(this.workspaces, run)
     if (action === 'restore_source') await required(this.workspaces.restoreSource, '恢复源项目改动').call(this.workspaces, run)
-    this.emit(runId, 'status', deliveryActionMessage(action))
-    if (action !== 'cleanup') return this.guide(runId)
+    if (action !== 'cleanup') {
+      this.emit(runId, 'status', deliveryActionMessage(action))
+      return this.guide(runId)
+    }
     const inspection = await this.workspaces.inspect(run)
     const state = await required(this.workspaces.inspectDelivery, '检查交付状态').call(this.workspaces, run)
     await required(this.workspaces.cleanupMerged, '清理隔离工作区').call(this.workspaces, run)
+    this.emit(runId, 'status', deliveryActionMessage(action))
     return this.finalizeMerged(runId, inspection, state.commit)
   }
 
   async discard(runId: string): Promise<RunSummary> {
+    return runOperations(this.database).deliver(runId, '放弃任务', () => this.discardExclusive(runId))
+  }
+
+  private async discardExclusive(runId: string): Promise<RunSummary> {
     const run = this.run(runId)
-    const allowed = ['awaiting_approval', 'completed', 'failed', 'cancelled']
+    const allowed = ['awaiting_approval', 'awaiting_review_approval', 'paused', 'completed', 'failed', 'cancelled']
     if (!allowed.includes(run.status)) throw new Error('任务仍在运行，请先停止任务')
     if ((run.resolution ?? 'open') !== 'open') throw new Error('任务已经处理，不能重复放弃')
+    if (this.workspaces.inspectDelivery) {
+      const state = await this.workspaces.inspectDelivery(run)
+      if (state.merged && (state.commit !== run.baseCommit || state.protectedRef)) throw new Error('任务变更已合并到源项目，请在交付向导中恢复已有改动并完成清理，不能再放弃。')
+      if (state.protectedRef) {
+        try { await required(this.workspaces.restoreSource, '恢复源项目改动').call(this.workspaces, run) }
+        catch (error) { throw new Error(`恢复源项目改动失败，任务工作区与临时保护记录已保留：${error instanceof Error ? error.message : String(error)}`) }
+        this.emit(runId, 'status', '放弃交付前，已恢复源项目原有改动')
+      }
+    }
     await this.workspaces.discard(run)
     this.database.updateRun(runId, {
       resolution: 'discarded',
-      ...(run.status === 'awaiting_approval' ? { status: 'cancelled' as const } : {})
+      ...(['awaiting_approval', 'awaiting_review_approval', 'paused'].includes(run.status) ? { status: 'cancelled' as const } : {})
     })
     this.emit(runId, 'status', '已放弃任务并清理 worktree 与任务分支')
     return this.run(runId)
@@ -101,6 +131,14 @@ export class DeliveryService {
     const detail = this.database.getRun(runId)
     if (!detail) throw new Error('任务不存在')
     return detail.run
+  }
+
+  private async assertReady(run: RunSummary): Promise<void> {
+    await assertConversationScope(run)
+    const acceptedSkip = run.reviewApproval?.mode === 'manual' && run.reviewApproval.acceptedSkippedVerification
+    const blockers = reviewDeliveryBlockers(run, acceptedSkip)
+    if (blockers.length) throw new Error(blockers.join(' '))
+    await required(this.workspaces.assertDeliveryEvidence, '交付文件证据校验').call(this.workspaces, run)
   }
 
   private emit(runId: string, kind: RunEvent['kind'], message: string): void {

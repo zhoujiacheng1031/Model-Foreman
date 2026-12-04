@@ -1,0 +1,31 @@
+.connector-maintenance { min-width: 0; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); container: maintenance / inline-size; }
+.connector-detail > .connector-maintenance { margin-top: 0; padding: 18px; }
+.connector-inventory-summary { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 0 16px; color: var(--ink); font-size: 12px; line-height: 1.7; }
+.connector-inventory-summary > span { color: var(--soft); font-size: 11px; }
+.connector-facts > div > .connector-desktop-actions { grid-column: 2 / -1; display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.connector-maintenance > header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+.connector-maintenance h3 { display: flex; align-items: center; gap: 7px; margin: 0; color: var(--ink); font-size: 13px; font-weight: 600; }
+.connector-maintenance h3 svg { color: var(--accent); }
+.connector-maintenance dl { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin: 0 0 12px; }
+.connector-maintenance dt { color: var(--soft); font-size: 11px; line-height: 1.6; }
+.connector-maintenance dd { margin: 4px 0 0; color: var(--ink); font-size: 12px; line-height: 1.6; font-weight: 550; overflow-wrap: anywhere; }
+.connector-update-state { display: flex; align-items: flex-start; gap: 7px; margin: 0 0 12px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); background: var(--surface); font-size: 11px; line-height: 1.7; }
+.connector-update-state > svg { flex: none; margin-top: 2px; }
+.connector-update-state :is(span) { min-width: 0; overflow-wrap: anywhere; }
+.connector-update-state:is(.update_available,.running,.verifying,.completed,.current) { border-color: var(--accent-line); color: var(--accent); background: var(--accent-soft); }
+.connector-update-state:is(.failed,.check_failed) { border-color: var(--danger-line); color: var(--danger); background: var(--danger-soft); }
+.maintenance-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+:is(.app-shell,.onboarding-shell) .connector-maintenance .quiet-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-raised); color: var(--muted); font-size: 11px; line-height: 1.5; font-weight: 500; }
+:is(.app-shell,.onboarding-shell) .connector-maintenance .accent-button:enabled { color: var(--accent); border-color: var(--accent-line); background: var(--accent-soft); }
+:is(.app-shell,.onboarding-shell) .connector-maintenance .quiet-button:hover:enabled { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+:is(.app-shell,.onboarding-shell) .connector-maintenance .quiet-button:disabled { color: var(--soft); background: var(--surface-hover); cursor: not-allowed; opacity: .65; }
+.maintenance-details,.maintenance-log { margin-top: 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+.connector-maintenance summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px; color: var(--muted); font-size: 11px; line-height: 1.6; cursor: pointer; }
+.connector-maintenance details[open] > summary { border-bottom: 1px solid var(--line); }
+.connector-maintenance details[open] > summary > svg { transform: rotate(180deg); }
+.maintenance-details > :not(summary) { margin: 10px; }
+.maintenance-details p,.maintenance-note { color: var(--soft); font-size: 11px; line-height: 1.7; overflow-wrap: anywhere; }
+.maintenance-details code { display: block; padding: 9px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface-raised); color: var(--ink); font-size: 11px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.maintenance-log pre { max-height: 220px; margin: 0; padding: 12px; overflow: auto; color: var(--ink); font-size: 11px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.maintenance-error { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; color: var(--danger); font-size: 11px; line-height: 1.7; }
+@container maintenance (max-width: 320px) { .connector-maintenance dl { grid-template-columns: minmax(0,1fr); } }

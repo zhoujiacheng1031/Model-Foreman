@@ -1,11 +1,44 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { RepositoryService, toCloneUserMessage, toWebUrl, validateGitHubUrl } from '../src/main/repository'
 
 describe('RepositoryService', () => {
+  it('switches only existing local branches and rejects dirty or stale source state without losing files', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'foreman-branch-switch-'))
+    try {
+      git(root, ['init', '-b', 'main']); git(root, ['config', 'user.email', 'foreman@example.com']); git(root, ['config', 'user.name', 'Foreman'])
+      writeFileSync(join(root, 'file.txt'), 'main\n'); git(root, ['add', '.']); git(root, ['commit', '-m', 'main'])
+      git(root, ['switch', '-c', 'feature/ui']); writeFileSync(join(root, 'file.txt'), 'feature\n'); git(root, ['commit', '-am', 'feature']); git(root, ['switch', 'main'])
+      const service = new RepositoryService(), initial = await service.inspect(root)
+      const input = { workspace: root, branch: 'feature/ui', expectedHead: initial.fullHead!, expectedBranch: 'main' }
+      writeFileSync(join(root, 'file.txt'), 'unsaved\n')
+      await expect(service.switchBranch(input)).rejects.toThrow('未提交')
+      expect(readFileSync(join(root, 'file.txt'), 'utf8')).toBe('unsaved\n')
+      writeFileSync(join(root, 'file.txt'), 'main\n')
+      await expect(service.switchBranch({ ...input, expectedHead: '0'.repeat(40) })).rejects.toThrow('已变化')
+      await expect(service.switchBranch({ ...input, branch: 'origin/unknown' })).rejects.toThrow('本地分支')
+      const switched = await service.switchBranch(input)
+      expect(switched.branch).toBe('feature/ui'); expect(switched.clean).toBe(true)
+      expect(readFileSync(join(root, 'file.txt'), 'utf8')).toBe('feature\n')
+      await expect(service.switchBranch({ ...input, branch: 'main' })).rejects.toThrow('已变化')
+    } finally { rmSync(root, { recursive: true, force: true }) }
+  })
+
+  it('rejects concurrent branch switches and releases its operation boundary after completion', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'foreman-branch-concurrent-'))
+    try {
+      git(root, ['init', '-b', 'main']); git(root, ['config', 'user.email', 'foreman@example.com']); git(root, ['config', 'user.name', 'Foreman'])
+      git(root, ['commit', '--allow-empty', '-m', 'initial']); git(root, ['branch', 'feature'])
+      const service = new RepositoryService(), initial = await service.inspect(root)
+      const input = { workspace: root, branch: 'feature', expectedHead: initial.fullHead!, expectedBranch: 'main' }
+      const results = await Promise.allSettled([service.switchBranch(input), service.switchBranch(input)])
+      expect(results[0].status).toBe('fulfilled'); expect(results[1].status).toBe('rejected')
+      expect((await service.switchBranch({ ...input, branch: 'main', expectedBranch: 'feature' })).branch).toBe('main')
+    } finally { rmSync(root, { recursive: true, force: true }) }
+  })
   it('normalizes supported GitHub remotes and rejects unrelated hosts', () => {
     expect(validateGitHubUrl('https://github.com/openai/codex.git')).toBe('https://github.com/openai/codex.git')
     expect(validateGitHubUrl('git@github.com:openai/codex.git')).toBe('git@github.com:openai/codex.git')

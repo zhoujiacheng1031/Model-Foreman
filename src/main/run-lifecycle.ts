@@ -1,5 +1,6 @@
 import type { RunSummary, TaskInput } from '../shared/contracts'
 import { ForemanDatabase } from './storage/database'
+import { runOperations } from './run-operations'
 
 interface RunStarter {
   start(input: TaskInput): RunSummary
@@ -17,12 +18,14 @@ export class RunLifecycleService {
   ) {}
 
   retry(runId: string): RunSummary {
+    runOperations(this.database).assertIdle(runId)
     const run = this.failedRun(runId)
     this.assertStandalone(runId)
-    return this.starter.start({ title: run.title, objective: run.objective, workspace: run.workspace })
+    return this.starter.start({ title: run.title, objective: run.objective, workspace: run.workspace, workflow: run.workflow })
   }
 
   async delete(runId: string): Promise<void> {
+    runOperations(this.database).assertIdle(runId)
     const run = this.deletableRun(runId)
     this.assertStandalone(runId)
     if ((run.resolution ?? 'open') === 'open' && run.executionWorkspace && run.branch && run.baseCommit) {
@@ -49,6 +52,7 @@ export class RunLifecycleService {
   }
 
   private assertStandalone(runId: string): void {
+    if (this.database.isRunReferencedByGitHubFollowup(runId)) throw new Error('该任务由自动跟进管理，请先停止自动跟进再重建或删除。')
     if (this.database.isRunReferencedByGoal(runId)) {
       throw new Error('该任务属于长期 Goal，请在 Goal 页面重试或重新规划，不能单独删除。')
     }

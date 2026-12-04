@@ -5,6 +5,8 @@ import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import type { VerificationCheck, VerificationReport, VerificationSettings } from '../../shared/contracts'
 import type { VerificationModule } from './types'
+import { resolveVerificationCommands } from './command-plan'
+import { workspaceContentTree } from '../workspace/content-tree'
 
 export class LocalVerificationModule implements VerificationModule {
   private readonly active = new Map<symbol, { runId: string; controller: AbortController }>()
@@ -13,33 +15,24 @@ export class LocalVerificationModule implements VerificationModule {
     const key = Symbol(); const controller = new AbortController(); const signal = controller.signal
     this.active.set(key, { runId, controller })
     try {
-    const startedAt = new Date().toISOString(); const commands = settings.enabled ? await this.commands(workspace, settings.commands, suggestedCommands) : []
+    const startedAt = new Date().toISOString(); const commandPlan = await resolveVerificationCommands(workspace, settings, suggestedCommands)
     const checks: VerificationCheck[] = []
-    for (const command of commands) {
+    for (const command of commandPlan.commands) {
       const check = await this.run(workspace, command, settings.timeoutSeconds, signal); signal.throwIfAborted(); checks.push(check)
       if (!check.passed && settings.stopOnFailure) break
     }
     signal.throwIfAborted()
     const commit = await this.gitCommit(workspace, signal)
     const workspaceFingerprint = await this.fingerprint(workspace)
-    signal.throwIfAborted()
     const status = checks.length === 0 ? 'skipped' : checks.every((check) => check.passed) ? 'passed' : 'failed'
-    return { origin: 'foreman-local-verifier', status, passed: status === 'passed', commit, workspaceFingerprint, startedAt, completedAt: new Date().toISOString(), checks }
+    const contentTree = status === 'failed' ? undefined : await workspaceContentTree(workspace).catch(() => undefined)
+    signal.throwIfAborted()
+    return { origin: 'foreman-local-verifier', status, passed: status === 'passed', commit, workspaceFingerprint, contentTree, startedAt, completedAt: new Date().toISOString(), checks, commandPlan }
     } finally { this.active.delete(key) }
   }
 
   cancel(runId?: string): void {
     for (const session of this.active.values()) if (runId === undefined || session.runId === runId) session.controller.abort(new Error('验证已取消'))
-  }
-
-  private async commands(workspace: string, configured: string[], suggested: string[]): Promise<string[]> {
-    if (configured.length) return unique(configured)
-    try {
-      const pkg = JSON.parse(await readFile(join(workspace, 'package.json'), 'utf8')) as { scripts?: Record<string, string> }
-      const order = ['lint', 'typecheck', 'test', 'build']
-      const discovered = order.filter((name) => pkg.scripts?.[name]).map((name) => `npm run ${name}`)
-      return unique([...suggested.filter(safeSuggestedCommand), ...discovered])
-    } catch { return unique(suggested.filter(safeSuggestedCommand)) }
   }
 
   private run(workspace: string, command: string, timeoutSeconds: number, signal: AbortSignal): Promise<VerificationCheck> {
@@ -76,11 +69,6 @@ export class LocalVerificationModule implements VerificationModule {
       return hash.digest('hex')
     } catch { return 'unknown' }
   }
-}
-
-function unique(values: string[]): string[] { return [...new Set(values.map((value) => value.trim()).filter(Boolean))].slice(0, 12) }
-function safeSuggestedCommand(command: string): boolean {
-  return /^(npm|pnpm|yarn|bun|cargo|go|pytest|python -m pytest|gradle|mvn|dotnet)\b/.test(command.trim()) && !/[;&|><`$]/.test(command)
 }
 
 function captureGit(workspace: string, args: string[]): Promise<Buffer> {

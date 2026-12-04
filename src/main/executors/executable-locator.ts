@@ -1,10 +1,13 @@
 import { accessSync, constants } from 'node:fs'
 import { join, win32 } from 'node:path'
 import { cliSearchDirectories, isWindowsEnvironment } from './cli-environment'
+import { connectorExecutable } from './connector-context'
 
 type ExecutableCheck = (path: string) => boolean
 
-export function resolveExecutable(command: 'codex' | 'claude' | 'zcode', env: NodeJS.ProcessEnv = process.env, check: ExecutableCheck = isExecutable): string {
+export function resolveExecutable(command: string, env: NodeJS.ProcessEnv = process.env, check: ExecutableCheck = isExecutable): string {
+  const configured=connectorExecutable(command)
+  if(configured)return configured
   const searchEntries = cliSearchDirectories(env)
   const windows = isWindowsEnvironment(env)
   const pathJoin = windows ? win32.join : join

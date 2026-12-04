@@ -4,6 +4,7 @@ import { MAX_WORKSPACE_TABS, tabLimitMessage } from './workspace-documents'
 
 export interface WorkspaceTab { id: string; kind: 'draft' | 'run'; title: string; hasDraft?: boolean }
 export const workspaceTabId = (id: string) => `workspace-tab-${encodeURIComponent(id)}`
+const scrollTabIntoView = (id: string) => document.getElementById(workspaceTabId(id))?.parentElement?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 const focusActiveTab = () => window.requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.workspace-tabbar [role=tab][aria-selected=true]')?.focus())
 
 export function WorkspaceTabs({ tabs, activeId, closedDrafts, onSelect, onNew, onClose, onRestore }: {
@@ -11,6 +12,15 @@ export function WorkspaceTabs({ tabs, activeId, closedDrafts, onSelect, onNew, o
   onSelect: (id: string) => void; onNew: () => void; onClose: (id: string) => void; onRestore: (id: string) => void
 }) {
   const atLimit = tabs.length >= MAX_WORKSPACE_TABS
+  useEffect(() => {
+    const list = document.getElementById(workspaceTabId(activeId))?.closest('[role=tablist]')
+    const reveal = () => scrollTabIntoView(activeId)
+    reveal()
+    // The selected tab must remain visible as the window or sidebar changes width.
+    const observer = new ResizeObserver(reveal)
+    if (list) observer.observe(list)
+    return () => observer.disconnect()
+  }, [activeId])
   return <div className="workspace-tabbar"><div role="tablist" aria-label="工作区任务" onKeyDown={(event) => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Delete'].includes(event.key)) return
     if (!(event.target as HTMLElement).matches('[role=tab]')) return
@@ -22,7 +32,7 @@ export function WorkspaceTabs({ tabs, activeId, closedDrafts, onSelect, onNew, o
     buttons[index]?.focus(); buttons[index]?.click()
   }}>
     {tabs.map((tab) => <div className={tab.id === activeId ? 'workspace-tab selected' : 'workspace-tab'} data-kind={tab.kind} key={tab.id}>
-      <button id={workspaceTabId(tab.id)} role="tab" aria-controls={tab.kind === 'draft' ? 'workspace-draft-panel' : 'workspace-run-panel'} aria-selected={tab.id === activeId} tabIndex={tab.id === activeId ? 0 : -1} title={tab.title} onFocus={(event) => event.currentTarget.parentElement?.scrollIntoView({ block: 'nearest', inline: 'nearest' })} onClick={() => onSelect(tab.id)}>{tab.kind === 'run' ? <FileDiff size={15} /> : <TerminalSquare size={15} />}<span>{tab.title}{tab.hasDraft ? ' · 草稿' : ''}</span></button>
+      <button id={workspaceTabId(tab.id)} role="tab" aria-controls={tab.kind === 'draft' ? 'workspace-draft-panel' : 'workspace-run-panel'} aria-selected={tab.id === activeId} tabIndex={tab.id === activeId ? 0 : -1} title={tab.title} onFocus={() => scrollTabIntoView(tab.id)} onClick={() => onSelect(tab.id)}>{tab.kind === 'run' ? <FileDiff size={15} /> : <TerminalSquare size={15} />}<span>{tab.title}{tab.hasDraft ? ' · 草稿' : ''}</span></button>
       <button className="workspace-tab-close" aria-label={`关闭页签：${tab.title}`} title={tab.kind === 'draft' ? tab.hasDraft ? '关闭页签，内容保留在“恢复草稿”' : '关闭空白草稿页签' : '关闭页签，已启动的任务继续运行'} onClick={() => { onClose(tab.id); focusActiveTab() }}><X size={12} /></button>
     </div>)}
   </div><div className="workspace-tab-actions">

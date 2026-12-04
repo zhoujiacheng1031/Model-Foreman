@@ -12,6 +12,14 @@ class CliHarness extends ProcessExecutor {
 }
 
 describe('ProcessExecutor GUI environment', () => {
+  it('preserves UTF-8 characters split across subprocess stdout chunks', async () => {
+    const events: string[] = []
+    const request: ExecuteRequest = { runId: 'unicode-stream', role: 'planner', model: 'test', effort: 'low', prompt: '', workspace: tmpdir(), emit: event => { if (event.kind === 'stdout') events.push(event.message) } }
+    const result = await new CliHarness().executeNode('const b=Buffer.from("中文😀");process.stdout.write(b.subarray(0,2));setTimeout(()=>process.stdout.write(b.subarray(2,7)),20);setTimeout(()=>process.stdout.write(b.subarray(7)),40)', request)
+    expect(result.output).toBe('中文😀')
+    expect(events.join('')).toBe('中文😀')
+    expect(events.join('')).not.toContain('�')
+  })
   it('rejects a cancelled real subprocess even when its SIGTERM handler exits successfully', async () => {
     if (process.platform === 'win32') return
     const harness = new CliHarness()

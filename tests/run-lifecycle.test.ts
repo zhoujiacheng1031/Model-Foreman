@@ -22,7 +22,7 @@ describe('RunLifecycleService', () => {
 
     const retried = service.retry(failed.id)
 
-    expect(starter.start).toHaveBeenCalledWith({ title: failed.title, objective: failed.objective, workspace: failed.workspace })
+    expect(starter.start).toHaveBeenCalledWith({ title: failed.title, objective: failed.objective, workspace: failed.workspace, workflow: failed.workflow })
     expect(retried.id).not.toBe(failed.id)
     expect(retried.status).toBe('queued')
     expect(database.getRun(failed.id)?.run.status).toBe('failed')

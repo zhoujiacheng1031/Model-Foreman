@@ -141,13 +141,16 @@ describe('failure checkpoint recovery', () => {
     expect(f.read().verification?.status).toBe('passed')
   }, 20_000)
 
-  it('never approves a recovered run while independent verification still fails', async () => {
-    const f = await fixture([step('a')]); f.settings.verification.commands = ['node -e "process.exit(1)"']; f.db.saveSettings(f.settings)
+  it.each([true, false])('never completes a recovered run with failed verification (strict=%s)', async (strict) => {
+    const f = await fixture([step('a')]); f.settings.verification.commands = ['node -e "process.exit(1)"']; f.settings.verification.stopOnFailure = strict; f.db.saveSettings(f.settings)
     const executor = new FailureExecutor(); const orchestrator = f.createOrchestrator(executor)
     orchestrator.approve(f.id); await waitFor(() => f.read().status === 'failed')
     const firstFailure = f.read().failure!.at
     await orchestrator.recover(f.id, firstFailure); await waitFor(() => f.read().status === 'failed' && f.read().failure!.at !== firstFailure)
-    expect(f.read().verification?.status).toBe('failed'); expect(f.read().reviewDecision?.verdict).toBe('approved')
+    expect(f.read().verification?.status).toBe('failed')
+    expect(f.read().reviewDecision?.verdict).toBe(strict ? undefined : 'approved')
+    expect(executor.calls.filter(c => c.role === 'reviewer')).toHaveLength(strict ? 0 : 2)
+    expect(f.read().failure?.phase).toBe(strict ? 'verifying' : 'reviewing')
     expect(executor.calls.filter((c) => c.role === 'implementer')).toHaveLength(1)
   }, 20_000)
 

@@ -1,9 +1,11 @@
 import { terminateProcessTree } from './process-tree'
 import { randomUUID } from 'node:crypto'
+import { StringDecoder } from 'node:string_decoder'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import type { ExecuteRequest, ExecuteResult } from './types'
 import { buildCliEnvironment } from './cli-environment'
 import { commandInvocation } from './command-launch'
+import { hasConnectorEnvironment, redactConnectorOutput } from './connector-context'
 
 export abstract class ProcessExecutor {
   protected readonly children = new Map<string, { runId: string; child: ChildProcessWithoutNullStreams; cancelled: boolean }>()
@@ -22,13 +24,15 @@ export abstract class ProcessExecutor {
       const execution = { runId: request.runId, child, cancelled: false }
       this.children.set(executionId, execution)
       let stdout = ''
+      const protectedOutput=hasConnectorEnvironment()
+      const stdoutDecoder = new StringDecoder('utf8')
       let stderr = ''
       let stderrPending = ''
 
       child.stdout.on('data', (chunk: Buffer) => {
-        const message = chunk.toString()
+        const message = stdoutDecoder.write(chunk)
         stdout += message
-        request.emit({ runId: request.runId, phase: this.phaseFor(request.role), kind: 'stdout', message })
+        if(!protectedOutput)request.emit({ runId: request.runId, phase: this.phaseFor(request.role), kind: 'stdout', message })
       })
       child.stderr.on('data', (chunk: Buffer) => {
         const message = chunk.toString()
@@ -40,12 +44,19 @@ export abstract class ProcessExecutor {
       })
       child.on('error', (error) => { this.children.delete(executionId); reject(error) })
       child.on('close', (code) => {
+        const tail = stdoutDecoder.end()
+        if (tail) { stdout += tail; if(!protectedOutput)request.emit({ runId: request.runId, phase: this.phaseFor(request.role), kind: 'stdout', message: tail }) }
+        stdout=redactConnectorOutput(stdout);stderr=redactConnectorOutput(stderr)
+        if(protectedOutput&&stdout)request.emit({runId:request.runId,phase:this.phaseFor(request.role),kind:'stdout',message:stdout})
         this.children.delete(executionId)
         if (stderrPending) this.emitStderr(request, stderrPending)
         const exitCode = code ?? 1
         if (execution.cancelled) reject(new Error('执行器调用已取消'))
         else if (exitCode !== 0) reject(new Error(stderr.trim() || `执行器退出，状态码 ${exitCode}`))
-        else resolve({ output: this.extractOutput(stdout), exitCode, usage: extractUsage(stdout) })
+        else {
+          try { resolve({ output: this.extractOutput(stdout), exitCode, usage: this.extractUsage(stdout) }) }
+          catch (error) { reject(error) }
+        }
       })
       writePrompt(child, request.prompt, reject)
     })
@@ -63,6 +74,7 @@ export abstract class ProcessExecutor {
       child.on('error', (error) => { clearTimeout(timer); reject(error) })
       child.on('close', (code) => {
         clearTimeout(timer)
+        output=redactConnectorOutput(output)
         if (timedOut) reject(new Error(preflightTimeoutMessage(output)))
         else if ((code ?? 1) !== 0) reject(new Error(output.trim() || `模型预检失败，执行器状态码 ${code ?? 1}`))
         else {
@@ -83,8 +95,10 @@ export abstract class ProcessExecutor {
   }
 
   protected abstract extractOutput(raw: string): string
+  protected extractUsage(raw: string): ExecuteResult['usage'] { return extractUsage(raw) }
 
   private emitStderr(request: ExecuteRequest, message: string): void {
+    message=redactConnectorOutput(message)
     const modelRefreshTimeout = /codex_models_manager::manager: failed to refresh available models: timeout waiting for child process to exit/.test(message)
     request.emit({
       runId: request.runId,

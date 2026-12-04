@@ -1,0 +1,6 @@
+.foreman-brand { display:inline-flex; align-items:center; gap:10px; min-width:0; color:var(--ink); }
+.foreman-cat { display:block; flex:none; }
+.foreman-brand .foreman-cat { color:var(--accent); }
+.foreman-brand b { font-size:16px; font-weight:600; letter-spacing:-.02em; }
+.foreman-brand.compact { gap:8px; }
+.foreman-brand.compact b { font-size:13px; }

@@ -41,12 +41,20 @@ describe('GitWorktreeManager', () => {
 
     writeFileSync(join(prepared.path, 'README.md'), '# changed\n')
     writeFileSync(join(prepared.path, 'feature.txt'), 'new file\n')
+    execFileSync('git', ['-C', prepared.path, 'add', 'README.md'])
+    const indexPath = execFileSync('git', ['-C', prepared.path, 'rev-parse', '--git-path', 'index'], { encoding: 'utf8' }).trim()
+    const indexBefore = readFileSync(indexPath)
     const inspection = await new GitWorktreeManager(join(root, 'worktrees')).inspect({
       ...run, executionWorkspace: prepared.path, branch: prepared.branch, baseCommit: prepared.baseCommit, isolated: true
     })
     expect(inspection.filesChanged).toBe(2)
     expect(inspection.additions).toBeGreaterThan(0)
     expect(inspection.diff).toContain('feature.txt')
+    expect(readFileSync(indexPath)).toEqual(indexBefore)
+    expect(execFileSync('git', ['--no-optional-locks', '-C', prepared.path, 'status', '--porcelain'], { encoding: 'utf8' })).toContain('?? feature.txt')
+    const parallel = await Promise.all([1, 2].map(() => manager.inspect({ ...run, executionWorkspace: prepared.path, branch: prepared.branch, baseCommit: prepared.baseCommit })))
+    expect(parallel.map(item => item.filesChanged)).toEqual([2, 2])
+    expect(readFileSync(indexPath)).toEqual(indexBefore)
 
     await new GitWorktreeManager(join(root, 'worktrees')).merge({
       ...run, executionWorkspace: prepared.path, branch: prepared.branch, baseCommit: prepared.baseCommit, isolated: true

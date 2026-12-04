@@ -15,7 +15,9 @@ describe('validation', () => {
 
   it('规范化合法任务输入', () => {
     expect(validated(taskInputSchema, { title: ' task ', objective: ' do work ', workspace: ' /tmp/repo ' }))
-      .toEqual({ title: 'task', objective: 'do work', workspace: '/tmp/repo' })
+      .toEqual({ title: 'task', objective: 'do work', workspace: '/tmp/repo', workflow: 'standard' })
+    expect(validated(taskInputSchema, { title: '轻量', objective: '直接修复', workspace: '/repo', workflow: 'quick' }).workflow).toBe('quick')
+    expect(() => validated(taskInputSchema, { title: '未知', objective: '无效流程', workspace: '/repo', workflow: 'unknown' })).toThrow()
   })
 
   it('Goal 必须有成功标准和有界循环', () => {

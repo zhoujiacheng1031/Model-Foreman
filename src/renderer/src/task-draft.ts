@@ -1,10 +1,12 @@
 import { useMemo, useRef, useState } from 'react'
 import { defaultGoalBudget, goalBudgetError, type GoalBudget } from './goal-budget'
+import type { TaskWorkflow } from '../../shared/contracts'
 
 export interface TaskDraft {
   title: string
   objective: string
   mode: 'run' | 'goal'
+  workflow?: TaskWorkflow
   criteria: string
   budget: GoalBudget
 }
@@ -15,7 +17,7 @@ const browserStorage: DraftStorage = {
   removeItem: (key) => window.localStorage.removeItem(key)
 }
 export const draftKey = (workspace: string) => `foreman:task-draft:v1:${encodeURIComponent(workspace)}`
-export const emptyTaskDraft = (): TaskDraft => ({ title: '', objective: '', mode: 'run', criteria: '', budget: { ...defaultGoalBudget } })
+export const emptyTaskDraft = (): TaskDraft => ({ title: '', objective: '', mode: 'run', workflow: 'standard', criteria: '', budget: { ...defaultGoalBudget } })
 
 export function readTaskDraft(storage: Pick<DraftStorage, 'getItem'>, workspace: string): TaskDraft {
   try {
@@ -23,7 +25,9 @@ export function readTaskDraft(storage: Pick<DraftStorage, 'getItem'>, workspace:
     if (!value || value.version !== 1) return emptyTaskDraft()
     const budget = value.budget
     return { title: typeof value.title === 'string' ? value.title : '', objective: typeof value.objective === 'string' ? value.objective : '',
-      mode: value.mode === 'goal' ? 'goal' : 'run', criteria: typeof value.criteria === 'string' ? value.criteria : '',
+      mode: value.mode === 'goal' ? 'goal' : 'run',
+      workflow: value.workflow === 'quick' || value.workflow === 'strict' ? value.workflow : 'standard',
+      criteria: typeof value.criteria === 'string' ? value.criteria : '',
       budget: budget && typeof budget.unlimitedCost === 'boolean' && typeof budget.cost === 'number' && !goalBudgetError(budget) ? budget : { ...defaultGoalBudget } }
   } catch { return emptyTaskDraft() }
 }

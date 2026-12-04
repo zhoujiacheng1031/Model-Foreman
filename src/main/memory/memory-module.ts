@@ -4,6 +4,7 @@ import type { AppSettings, MemoryEntry, MemoryKind, MemoryProviderHealth, Memory
 import { ForemanDatabase } from '../storage/database'
 import type { MemoryContext, MemoryModule, MemoryPacket } from './types'
 import { TencentDbMemoryAdapter } from './tencentdb-adapter'
+import { hasPassedVerification } from '../../shared/review-policy'
 
 const roleKinds: Record<RoleKey, MemoryKind[]> = {
   planner: ['decision', 'constraint', 'fact', 'lesson'],
@@ -55,9 +56,12 @@ export class ForemanMemoryModule implements MemoryModule {
   async captureVerifiedOutcome(run: RunSummary, evidence: { commit: string; changedFiles: string[] }, settings: AppSettings): Promise<MemoryEntry[]> {
     if (!settings.memory.enabled || run.resolution !== 'merged' || run.reviewDecision?.verdict !== 'approved') return []
     this.database.invalidateMemories(run.workspace, evidence.changedFiles, evidence.commit)
+    if (!hasPassedVerification(run.verification)) return []
     // Task contracts describe one delivery, not reusable project knowledge.
     // Keep only review lessons with an explicit source and project boundary.
-    const findings = run.reviewDecision.findings.filter((item) => item.severity !== 'minor' && item.requiredChange.trim())
+    const reviews = [...(run.reviewHistory ?? []).map(record => record.decision), run.reviewDecision]
+    const lessonReviews = reviews.filter(review => review.findings.some(finding => finding.severity !== 'minor' && finding.requiredChange.trim()))
+    const findings = lessonReviews.flatMap(review => review.findings).filter((item) => item.severity !== 'minor' && item.requiredChange.trim())
     const lessons = [...new Set(findings.map((item) => `${item.title}：${item.evidence}\n改进：${item.requiredChange}`))]
     if (!lessons.length) return []
     const sourceRef = 'review.lessons'
@@ -66,8 +70,8 @@ export class ForemanMemoryModule implements MemoryModule {
     const title = `${run.title}：评审经验`
     const previous = this.database.latestApprovedMemory(run.workspace, 'lesson', title)
     const created = this.database.createMemory({ workspace: run.workspace, kind: 'lesson', title,
-      content: `适用范围：仅限当前项目中与本次变更相关的实现；复用前核对代码现状。\n\n${lessons.join('\n\n')}`,
-      confidence: run.reviewDecision.confidence, sourceRef, sourceFiles: evidence.changedFiles,
+      content: `适用范围：仅限当前项目中与本次变更相关的实现；复用前核对代码现状。以下来自审核与返工过程，需核实意见的适用性。\n\n${lessons.join('\n\n')}`,
+      confidence: Math.min(...lessonReviews.map(review => review.confidence), run.reviewDecision.confidence), sourceRef, sourceFiles: evidence.changedFiles,
       status: 'candidate', sourceRunId: run.id, sourceCommit: evidence.commit, supersedesId: previous?.id })
     return [settings.memory.requireApproval ? created : this.database.updateMemoryStatus(created.id, 'approved')]
   }

@@ -27,7 +27,7 @@ function fixture(limit: number, count: number) {
   const onChange = vi.fn()
   const tree = ParallelSettings({ settings, onChange })
   return { settings, onChange, tree,
-    add: control(tree, (props) => props.className === 'quiet-button'),
+    add: control(tree, (props) => props['aria-label'] === '添加执行成员'),
     limit: control(tree, (props) => props['aria-label'] === '最大并行 Agent 数') }
 }
 

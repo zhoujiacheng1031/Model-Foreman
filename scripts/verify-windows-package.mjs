@@ -57,7 +57,7 @@ try {
   })
   const report = {
     version,
-    sourceCommit: process.env.GITHUB_SHA || run('git', ['rev-parse', 'HEAD']),
+    sourceCommit: process.env.MODEL_FOREMAN_SOURCE_COMMIT || process.env.GITHUB_SHA || run('git', ['rev-parse', 'HEAD']),
     verifiedAt: new Date().toISOString(),
     platform: 'windows', architecture: 'x64', signature: 'unsigned',
     installerPayload: 'extracted-and-verified', archiveVersion,

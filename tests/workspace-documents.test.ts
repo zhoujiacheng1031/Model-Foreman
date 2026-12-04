@@ -4,6 +4,13 @@ import { WorkspaceTabs } from '../src/renderer/src/workspace-tabs'
 import { changeDocuments, initialDocuments, readDocuments, documentsKey, MAX_WORKSPACE_TABS } from '../src/renderer/src/workspace-documents'
 import { emptyTaskDraft, storeTaskDraft } from '../src/renderer/src/task-draft'
 
+// Keep this action-wiring test shallow; active-tab scrolling is exercised by
+// the browser checks against real, constrained tab-strip geometry.
+vi.mock('react', async importOriginal => ({
+  ...await importOriginal<typeof import('react')>(),
+  useEffect: () => {}
+}))
+
 afterEach(() => vi.unstubAllGlobals())
 
 function newButton(node: ReactNode): { onClick?: () => void } | undefined {

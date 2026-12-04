@@ -1,0 +1,130 @@
+/* A conversation workspace: projects and chats on the left, one status strip below. */
+.conversation-workspace-shell.conversation-mode.command-workspace-shell,.conversation-workspace-shell.conversation-mode.command-workspace-shell.sidebar-collapsed{grid-template-columns:minmax(0,1fr)}
+.conversation-workspace-shell.conversation-mode.command-workspace-shell .main-panel{grid-column:1}
+.conversation-workspace-shell .topbar{padding-left:86px;height:38px;min-height:38px}
+.conversation-workspace-shell .ide-window-title{font-size:11px;color:var(--soft);font-weight:400}
+.conversation-workspace-shell .ide-window-title small{display:none}
+.conversation-workspace-shell .conversation-workspace{grid-template-columns:264px minmax(0,1fr)}
+.conversation-workspace-shell.sidebar-collapsed .conversation-workspace{grid-template-columns:minmax(0,1fr)}
+.conversation-workspace-shell .ide-sidebar{border-right:1px solid var(--line);background:var(--surface);padding:0}
+.workspace-sidebar-actions{padding:16px 12px 2px}
+.workspace-new-chat{display:flex;align-items:center;gap:10px;width:100%;border:0;border-radius:7px;background:transparent;color:var(--ink);padding:9px 10px;font-size:var(--font-body);text-align:left}
+.workspace-new-chat:hover{background:var(--surface-hover)}
+.conversation-workspace-shell .workspace-sidebar-actions .conversation-search{border:0;margin:3px 0;padding:0 10px;gap:10px}
+.conversation-workspace-shell .workspace-sidebar-actions .conversation-search input{height:36px;font-size:var(--font-sm)}
+.conversation-workspace-shell .workspace-sidebar-actions .conversation-search:focus-within{background:var(--surface-raised)}
+.workspace-navigation{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:4px 12px 13px;gap:3px}
+.workspace-navigation>button{display:flex;align-items:center;justify-content:flex-start;gap:5px;padding:7px;border:0;border-radius:6px;background:transparent;color:var(--muted);font-size:var(--font-body);white-space:nowrap}
+.workspace-navigation>button:hover{background:var(--surface-hover);color:var(--ink)}
+.workspace-navigation>button[aria-current=page]{background:var(--accent-soft);color:var(--accent)}
+.conversation-workspace-shell .ide-sidebar>.ide-sidebar-content{padding:0 10px 16px}
+.workspace-projects-heading{display:flex;align-items:center;justify-content:space-between;height:38px;padding:0 8px;color:var(--muted);font-size:var(--font-sm)}
+.workspace-projects-heading>b{font-weight:500}
+.workspace-projects-heading>button{padding:4px;border:0;background:transparent}
+.conversation-workspace-shell .workspace-project{margin:0 0 8px}
+.workspace-project-row{display:flex;align-items:center;gap:3px;min-width:0;border-radius:6px;padding:2px 0}
+.workspace-project-row:hover{background:var(--surface-hover)}
+.workspace-project-row button{background:transparent;border:0;color:var(--muted);padding:5px 2px;border-radius:4px;min-width:0}
+.workspace-project-disclosure{width:18px;flex:none;display:grid;place-items:center}
+.workspace-project-row .workspace-project-name{display:flex;align-items:center;gap:7px;flex:1;min-width:0;text-align:left;font-size:var(--font-body)}
+.workspace-project-name b{font-size:var(--font-body);font-weight:500}
+.workspace-project-name[aria-current=true]{color:var(--ink)}
+.workspace-project-row .workspace-project-new{width:22px;flex:none;opacity:.5}
+.workspace-project-row:hover .workspace-project-new,.workspace-project-new:focus-visible{opacity:1}
+.workspace-project-conversations{padding:2px 0 0 22px}
+.workspace-project-conversations>.workspace-tree-chat{display:block;width:100%;min-width:0;text-align:left;background:transparent;border:0;border-radius:6px;padding:8px 10px;color:var(--muted);font-size:var(--font-body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.workspace-project-conversations>.workspace-tree-chat>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.workspace-project-conversations>.workspace-tree-chat:hover{background:var(--surface-hover)}
+.workspace-project-conversations>.workspace-tree-chat[aria-current=true]{background:var(--accent-soft);color:var(--ink)}
+.workspace-project-conversations .ide-side-empty{font-size:var(--font-sm);padding:4px 10px 6px}
+.workspace-secondary-heading{font-size:var(--font-sm);color:var(--muted);padding:16px 8px 8px;margin-top:10px;border-top:1px solid var(--line)}
+/* Sidebar labels stay readable across tasks, goals, files and memory. */
+.project-workspace-sidebar .ide-root-label,.project-workspace-sidebar .ide-section-heading{font-size:var(--font-sm);min-height:34px;line-height:1.6}
+.project-workspace-sidebar .ide-root-label small,.project-workspace-sidebar .ide-section-heading small{font-size:var(--font-xs)}
+.project-workspace-sidebar .ide-tree-row,.project-workspace-sidebar .ide-list-row,.project-workspace-sidebar .ide-side-action{font-size:var(--font-body);min-height:36px;line-height:1.5;gap:8px}
+.project-workspace-sidebar .ide-list-row small{font-size:var(--font-xs)}
+.project-workspace-sidebar .ide-task-row{padding-block:9px}
+.project-workspace-sidebar .ide-task-row b{font-size:var(--font-body);font-weight:550;line-height:1.5;color:var(--ink);white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.project-workspace-sidebar .ide-task-row small{font-size:var(--font-xs);line-height:1.5;color:var(--muted)}
+.project-workspace-sidebar .ide-task-dot{margin-top:7px}
+.project-workspace-sidebar .ide-side-empty{font-size:var(--font-sm);line-height:1.7}
+.conversation-workspace-shell .ide-worktree-scope{padding:4px 8px 10px;border:0}
+.conversation-workspace-shell .ide-root-label{padding-left:8px}
+.conversation-workspace-shell .ide-sidebar-content>.ide-list-row{border-radius:6px}
+.conversation-workspace-shell .ide-sidebar-content>.ide-task-row[aria-current=true]{box-shadow:none;border-radius:6px}
+.workspace-sidebar-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex:none;padding:8px 15px 12px;border-top:0}
+.workspace-settings-entry{display:flex;gap:8px;align-items:center;border:0;border-radius:6px;background:transparent;color:var(--muted);font-size:var(--font-body);padding:7px}
+.workspace-settings-entry:hover,.workspace-settings-entry[aria-current=page]{background:var(--surface-hover);color:var(--ink)}
+.workspace-sidebar-footer .theme-switcher{display:flex;flex-direction:row;width:auto;gap:3px;padding:0;background:transparent;border:0}
+.workspace-sidebar-footer .theme-switcher>button{width:28px;height:28px;min-width:28px;padding:5px;border-radius:5px}
+.conversation-workspace-shell .ide-editor-bar{height:auto;min-height:39px;padding:5px 14px;background:var(--surface-raised);gap:8px}
+.conversation-workspace-shell .ide-editor-tabs{gap:5px;align-items:center}
+.conversation-workspace-shell .ide-editor-tab{border:0;border-radius:6px;background:transparent;max-width:225px;min-height:28px}
+.conversation-workspace-shell .ide-editor-tab.selected{box-shadow:none;background:var(--accent-soft)}
+.conversation-workspace-shell .ide-editor-tab>button[role=tab]{padding:5px 9px;gap:6px;font-size:11px}
+.conversation-workspace-shell .ide-editor-tab>button[role=tab]>svg{display:none}
+.conversation-workspace-shell .ide-editor-tab .ide-tab-close{padding:0 6px;border-radius:4px}
+.conversation-workspace-shell .conversation-heading{height:49px;min-height:49px;border-bottom:0}
+.conversation-workspace-shell .ide-output{border-top:1px solid var(--line);background:var(--surface-raised)}
+.conversation-workspace-shell .ide-output>header{height:37px;padding:0 16px}
+.conversation-workspace-shell .app-statusbar{grid-column:1;font-size:11px;min-height:32px;height:32px;background:var(--surface);border-top:1px solid var(--line);padding-inline:12px;gap:12px}
+.conversation-workspace-shell .app-statusbar button{font-size:10px;height:27px;border:0;border-radius:4px;gap:5px}
+.conversation-workspace-shell .statusbar-project-switch>span{max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.conversation-workspace-shell .statusbar-task-state{flex:1;min-width:0;justify-content:flex-end}
+.conversation-workspace-shell .statusbar-task-state>button{max-width:260px;min-width:0;color:var(--soft)}
+.conversation-workspace-shell .statusbar-task-state>button[aria-expanded=true]{color:var(--accent);background:var(--accent-soft)}
+.conversation-workspace-shell .statusbar-task-state>button>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.conversation-workspace-shell .statusbar-tools{margin-left:0}
+.project-switcher{position:fixed;z-index:80;width:338px;max-width:calc(100vw - 20px);max-height:calc(100vh - 24px);overflow:auto;background:var(--surface-raised);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 40px #0002;padding:7px;font-size:12px}
+.project-switcher>header{display:flex;align-items:center;justify-content:space-between;padding:4px 6px 7px;font-size:12px}
+.project-switcher>header b{font-weight:500}
+.project-switcher .quiet-button{padding:4px 6px}
+.project-switcher-search{display:flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:6px;padding:0 9px;margin:0 2px 6px;color:var(--soft)}
+.project-switcher-search input{width:100%;min-width:0;height:32px;background:transparent;border:0;outline:0;color:var(--ink);font-size:12px}
+.project-switcher>nav{max-height:240px;overflow:auto}
+.project-switcher>nav>button,.project-switcher-actions>button{display:flex;gap:9px;align-items:center;padding:9px 8px;width:100%;min-width:0;background:transparent;border:0;border-radius:6px;color:var(--muted);font-size:12px;text-align:left}
+.project-switcher>nav>button:hover,.project-switcher-actions>button:hover{background:var(--surface-hover)}
+.project-switcher>nav>button[aria-current=true]{color:var(--accent);background:var(--accent-soft)}
+.project-switcher>nav>button>svg{flex:none}
+.project-switcher>nav>button>span{flex:1;min-width:0}
+.project-switcher>nav b{display:block;font-weight:500;font-size:12px}
+.project-switcher>nav small{display:block;font-size:10px;color:var(--soft);margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.project-switcher-actions{border-top:1px solid var(--line);margin-top:6px;padding-top:4px}
+.project-switcher form{padding:4px 6px 7px}
+.project-switcher form label{display:grid;gap:8px;color:var(--muted);font-size:11px}
+.project-switcher form input{width:100%;height:34px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);font-size:11px;padding:0 8px}
+.project-switcher form footer{display:flex;justify-content:space-between;align-items:center;margin-top:12px}
+.project-switcher form .primary{font-size:11px;padding:7px 10px;border-radius:6px}
+.project-switcher-error{color:var(--danger);font-size:11px;line-height:1.6;padding:5px 8px}
+.repository-activity{margin-top:28px;padding-top:20px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+.repository-activity>header,.repository-pr>header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.repository-activity header>span{display:flex;align-items:center;gap:8px;min-width:0}
+.repository-activity h3{font-size:12px;font-weight:500}
+.repository-activity .quiet-button{font-size:11px;flex:none}
+.repository-remote-line{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;color:var(--soft);font-size:11px}
+.repository-remote-line>span{overflow-wrap:anywhere}
+.repository-pr{padding:14px 0;border-top:1px solid var(--line)}
+.repository-pr>header b{overflow-wrap:anywhere}
+.repository-activity p{font-size:12px;line-height:1.7}
+.repository-activity ul{list-style:none;padding:0}
+.repository-activity li{display:flex;align-items:center;gap:12px;min-width:0;padding:9px 0;border-bottom:1px solid var(--line);font-size:11px}
+.repository-activity li>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.repository-activity li>small{color:var(--soft);font-size:10px}
+@media(max-width:1100px){.conversation-workspace-shell .conversation-workspace{grid-template-columns:236px minmax(0,1fr)}.conversation-workspace-shell .statusbar-github>span,.conversation-workspace-shell .statusbar-connection-label{display:none}.conversation-workspace-shell .statusbar-task-state>button{max-width:185px}}
+@media(max-width:900px){.conversation-workspace-shell .app-statusbar{gap:5px;padding-inline:8px}.conversation-workspace-shell .statusbar-sync{display:none}.conversation-workspace-shell .statusbar-project-switch>span{max-width:95px}.conversation-workspace-shell .statusbar-task-state>button{max-width:150px}.conversation-workspace-shell .statusbar-connection>span{font-size:0}.conversation-workspace-shell .statusbar-terminal>span{display:none}}
+.conversation-workspace-shell .workspace-navigation>button{display:flex;align-items:center;justify-content:flex-start;gap:5px;padding:7px;min-height:36px;border:0;border-radius:6px;background:transparent;color:var(--muted);font-size:var(--font-body);white-space:nowrap}
+.conversation-workspace-shell .workspace-navigation>button[aria-current=page]{background:var(--accent-soft);color:var(--accent)}
+.conversation-workspace-shell .workspace-sidebar-footer .appearance-control{display:flex;flex:none;align-items:center;gap:0;width:auto;margin:0;padding:0}
+.conversation-workspace-shell .workspace-sidebar-footer .appearance-label,.conversation-workspace-shell .workspace-sidebar-footer .theme-switcher>button>span{display:none}
+.conversation-workspace-shell .workspace-sidebar-footer .theme-switcher{display:flex;gap:3px;width:auto;min-width:0;border:0;background:transparent;padding:0}
+.conversation-workspace-shell .workspace-sidebar-footer .theme-switcher>button{display:grid;place-items:center;width:29px;min-width:29px;height:29px;padding:5px}
+.project-switcher input:focus{outline:none;border-color:var(--accent)}
+.conversation-workspace-shell .workspace-projects-heading>button{display:grid;place-items:center;width:24px;height:24px;min-height:24px;padding:3px;border:0;border-radius:4px;background:transparent;box-shadow:none}
+.conversation-workspace-shell .workspace-projects-heading>button:hover{background:var(--surface-hover)}
+
+.conversation-workspace-shell .workspace-sidebar-footer{gap:6px;padding-inline:10px}
+.conversation-workspace-shell .workspace-settings-entry{white-space:nowrap;flex:none;font-size:12px;padding:8px 6px;gap:6px}
+.conversation-workspace-shell .workspace-connectors-entry{color:var(--accent)}
+.conversation-workspace-shell .workspace-settings-entry>svg{flex-shrink:0}
+
+.conversation-import-badge{font-size:11px;color:var(--accent);font-weight:400;padding:3px 7px;border:1px solid var(--accent-line);background:var(--accent-soft);border-radius:5px;white-space:nowrap}

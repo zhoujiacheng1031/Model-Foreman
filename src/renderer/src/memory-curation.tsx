@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Children, isValidElement, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { MemoryCurationInput, MemoryEntry } from '../../shared/contracts'
 
 export function needsMemoryCuration(entry: MemoryEntry): boolean {
@@ -12,7 +12,9 @@ function MemoryDialog({ title, onClose, children }: { title: string; onClose: ()
     ref.current?.showModal()
     return () => { if (previous instanceof HTMLElement && previous.isConnected) previous.focus() }
   }, [])
-  return <dialog className="memory-dialog" ref={ref} aria-label={title} onCancel={(event) => { event.preventDefault(); onClose() }}><header><h2>{title}</h2><button className="quiet-button" onClick={onClose} aria-label="关闭记忆预览">关闭</button></header>{children}</dialog>
+  const parts=Children.toArray(children)
+  const isFooter=(child:ReactNode)=>isValidElement(child)&&child.type==='footer'
+  return <dialog className="memory-dialog" ref={ref} aria-label={title} onCancel={(event) => { event.preventDefault(); onClose() }}><div className="memory-dialog-layout"><header><h2>{title}</h2><button className="quiet-button" onClick={onClose} aria-label="关闭记忆预览">关闭</button></header><div className="memory-dialog-body">{parts.filter(child=>!isFooter(child))}</div>{parts.filter(isFooter)}</div></dialog>
 }
 
 export function MemoryCurationDialog({ entries, busy, onClose, onSave }: {
@@ -29,7 +31,7 @@ export function MemoryCurationDialog({ entries, busy, onClose, onSave }: {
     if (await onSave({ sources: selected.map((entry) => ({ id: entry.id, version: entry.version ?? 1 })), title, content, applicability })) onClose()
   }
   return <MemoryDialog title="整理为一条可复用记忆" onClose={onClose}>
-    <p>从下方来源中提炼经验，写明适用条件。保存后生成一条待审候选，所选原候选标记为已拒绝并保留来源记录。</p>
+    <p>提炼经验并写明适用条件。保存后生成一条新的待审候选，原候选作为已整理来源归档；本次不会完成批准。</p>
     <details className="curation-sources"><summary>查看并选择来源（已选 {chosen.length}/{entries.length}）</summary>{entries.map((entry) => <label key={entry.id}><input type="checkbox" checked={chosen.includes(entry.id)} onChange={(e) => setChosen(e.target.checked ? [...chosen, entry.id] : chosen.filter((id) => id !== entry.id))} /><span><b>{entry.title}</b><span>{entry.content}</span></span></label>)}</details>
     <label>记忆标题<input autoFocus maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} /></label>
     <label>适用范围（必填）<textarea maxLength={2000} value={applicability} onChange={(e) => setApplicability(e.target.value)} placeholder="例如：仅适用于本项目认证模块；修改令牌校验时参考，其他文案任务不适用。" /></label>

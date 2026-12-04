@@ -1,8 +1,12 @@
-export type ExecutorKind = 'codex' | 'claude' | 'zcode' | 'custom'
+import type { ConversationBridge } from './conversations'
+import type { HistoryImportBridge } from './connector-import'
+
+export type ExecutorKind = 'codex' | 'claude' | 'zcode' | 'opencode' | 'gemini' | 'antigravity' | 'cursor' | 'custom'
 export type CustomModelProtocol = 'openai-responses' | 'anthropic-messages'
 export type SkillMode = 'auto' | 'explicit'
 export type SkillScope = 'project' | 'user' | 'plugin' | 'admin' | 'compatibility'
 export type RoleKey = 'planner' | 'implementer' | 'reviewer'
+export type TaskWorkflow = 'quick' | 'standard' | 'strict'
 export type RunStatus = 'queued' | 'planning' | 'awaiting_approval' | 'implementing' | 'verifying' | 'reviewing' | 'awaiting_review_approval' | 'paused' | 'completed' | 'failed' | 'cancelled'
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'default'
 export type RunResolution = 'open' | 'merged' | 'discarded'
@@ -23,6 +27,11 @@ export interface RoleConfig {
 
 export interface AppSettings {
   workspace: string
+  connectors?: Partial<Record<ExecutorKind, ConnectorPreferences>>
+  connectorHealthInterval?: number
+  onboarding?: { version: 1; status: 'pending' | 'completed' | 'skipped'; completedAt?: string; primaryConnector?: ExecutorKind }
+  workflowPresets?: WorkflowPreset[]
+  activeWorkflowPresetId?: string
   execution?: { maxParallelAgents: number; agents: RoleConfig[] }
   maxReviewLoops: number
   roles: Record<RoleKey, RoleConfig>
@@ -32,8 +41,31 @@ export interface AppSettings {
   models: Record<ExecutorKind, ModelDefinition[]>
 }
 
+/** One native runtime per client. The same configuration owns discovery, login and execution. */
+export interface ConnectorPreferences {
+  enabled: boolean
+  added?: boolean
+  label?: string
+  color?: string
+  binaryPath?: string
+  homePath?: string
+  launchArgs?: string[]
+  environment?: Record<string, string>
+  hiddenModels?: string[]
+  favoriteModels?: string[]
+  modelOrder?: string[]
+}
+
+/** Named role combinations reference model catalog IDs; credentials remain in the connector. */
+export interface WorkflowPreset {
+  id: string
+  name: string
+  roles: Record<RoleKey, RoleConfig>
+  execution: { maxParallelAgents: number; agents: RoleConfig[] }
+}
+
 export interface ModelDefinition {
-  id: string; label: string; efforts: Effort[]; source: 'builtin' | 'custom'
+  id: string; label: string; efforts: Effort[]; source: 'builtin' | 'custom' | 'discovered'
   protocol?: CustomModelProtocol; baseUrl?: string; apiKey?: string; remoteModel?: string
 }
 export interface ModelRuntimeStatus {
@@ -67,8 +99,15 @@ export interface ExecutionContract {
 export interface ImplementationReport { summary: string; filesChanged: string[]; commandsRun: string[]; unresolved: string[] }
 export interface ReviewFinding { severity: 'critical' | 'major' | 'minor'; title: string; evidence: string; requiredChange: string }
 export interface ReviewDecision { verdict: 'approved' | 'changes_requested' | 'blocked'; summary: string; findings: ReviewFinding[]; confidence: number }
+export interface ReviewRecord { attempt: number; at: string; decision: ReviewDecision }
+export interface ReviewApproval { mode: 'manual' | 'automatic'; at: string; acceptedSkippedVerification: boolean }
 export interface VerificationCheck { command: string; exitCode: number | null; passed: boolean; durationMs: number; output: string }
-export interface VerificationReport { origin: 'foreman-local-verifier'; status: 'passed' | 'failed' | 'skipped'; passed: boolean; commit: string; workspaceFingerprint: string; startedAt: string; completedAt: string; checks: VerificationCheck[] }
+export interface VerificationCommandPlan {
+  mode: 'disabled' | 'configured' | 'automatic'
+  commands: string[]
+  excluded: Array<{ command: string; reason: string }>
+}
+export interface VerificationReport { origin: 'foreman-local-verifier'; status: 'passed' | 'failed' | 'skipped'; passed: boolean; commit: string; workspaceFingerprint: string; contentTree?: string; startedAt: string; completedAt: string; checks: VerificationCheck[]; commandPlan?: VerificationCommandPlan }
 
 export interface MemorySettings {
   enabled: boolean
@@ -119,6 +158,7 @@ export interface TaskInput {
   title: string
   objective: string
   workspace: string
+  workflow?: TaskWorkflow
 }
 
 export interface GoalInput {
@@ -206,6 +246,9 @@ export interface RunRecoveryPlan {
 }
 
 export interface RunSummary {
+  workflow?: TaskWorkflow
+  reviewHistory?: ReviewRecord[]
+  reviewApproval?: ReviewApproval
   agentTasks?: AgentTask[]
   executionPolicy?: { maxParallelAgents: number; agents: RoleConfig[] }
   id: string
@@ -229,7 +272,9 @@ export interface RunSummary {
   reviewDecision?: ReviewDecision
   verification?: VerificationReport
   checkpointPhase?: RunStatus
-  pauseReason?: 'user' | 'authorization' | 'preflight' | 'interrupted' | null
+  pauseReason?: 'user' | 'authorization' | 'preflight' | 'interrupted' | 'budget' | 'capacity' | null
+  executionModels?: Record<RoleKey, RoleConfig>
+  fileScope?: string[]
   additionalInstructions?: string
   reviewAttempt?: number
   usageTokens?: number
@@ -246,7 +291,21 @@ export interface ExecutorCapability {
   version: string
   authenticated?: boolean
   authenticationMessage: string
+  connection?: ConnectorConnection
 }
+
+/** Sanitized native metadata; never includes account emails, tokens or arbitrary server payloads. */
+export interface ConnectorConnection {
+  transport: 'app-server' | 'acp' | 'cli' | 'desktop'
+  state: 'connected' | 'login_required' | 'unavailable' | 'error'
+  accountLabel?: string
+  models: ModelDefinition[]
+  authMethods: string[]
+  checkedAt: string
+  message: string
+}
+
+export interface ConnectorLoginResult { opened:boolean; route:'terminal'|'desktop'; message:string }
 
 export type RunCommand =
   | { type: 'pause' }
@@ -254,7 +313,9 @@ export type RunCommand =
   | { type: 'cancel' }
   | { type: 'approve_plan'; contract: ExecutionContract; feedback?: string }
   | { type: 'replan'; feedback: string }
-  | { type: 'approve_review'; feedback?: string }
+  | { type: 'approve_review'; feedback?: string; acceptSkippedVerification?: boolean }
+  | { type: 'reverify' }
+  | { type: 'refresh_source' }
   | { type: 'request_changes'; feedback: string }
 
 export interface DesktopCapability {
@@ -262,6 +323,7 @@ export interface DesktopCapability {
   installed: boolean
   appName: string
   appPath: string
+  version?: string
   handoff: 'launcher' | 'cli-session'
   message: string
 }
@@ -296,7 +358,11 @@ export interface RepositoryBranch {
   upstream?: string
 }
 
+export interface BranchSwitchInput { workspace: string; branch: string; expectedHead: string; expectedBranch: string }
+
 export interface RepositoryInspection {
+  fullHead?: string
+  defaultBranch?: string
   connected: boolean
   hasCommits: boolean
   bootstrapEligible: boolean
@@ -339,23 +405,35 @@ export interface GitHubPullRequestStatus {
   mergeStateStatus?: string
   reviewDecision?: string
   headRefName: string
+  headCommit?: string
   baseRefName: string
   checks: GitHubCheckStatus[]
+  headRepository?: string
+  reviews?: GitHubReviewFeedback[]
+  comments?: GitHubReviewComment[]
 }
+
+export interface GitHubReviewFeedback { id: string; state: string; body: string; url: string; author: string; submittedAt: string; commit?: string }
+export interface GitHubReviewComment { id: string; body: string; url: string; author: string; path: string; line?: number; updatedAt: string; outdated: boolean }
 
 export interface GitHubWorkflowRunStatus {
   id: number
+  workflowId?: number
+  attempt?: number
   workflowName: string
   title: string
   status: string
   conclusion?: string
   event: string
   branch: string
+  headCommit?: string
   url: string
   updatedAt: string
 }
 
 export interface GitHubDeliveryStatus {
+  remoteHead?: string
+  errors?: string[]
   available: boolean
   authenticated: boolean
   cliVersion?: string
@@ -364,7 +442,22 @@ export interface GitHubDeliveryStatus {
   workflowRuns: GitHubWorkflowRunStatus[]
   polledAt: string
   message: string
+  logs?: Array<{ runId: number; text: string }>
+  warnings?: string[]
 }
+
+export type GitHubFollowupStatus = 'watching' | 'repairing' | 'awaiting_delivery' | 'awaiting_push' | 'waiting_ci' | 'passed' | 'paused' | 'blocked' | 'stopped'
+export interface GitHubFollowup {
+  version: number
+  workspace: string; repository: string; branch: string; expectedHead: string; enabled: boolean
+  status: GitHubFollowupStatus; maxAttempts: number; attempts: number; runId?: string; runHistory: string[]
+  consumed: string[]; message: string; updatedAt: string
+}
+export interface PullRequestInput { workspace: string; title: string; body: string; baseBranch: string }
+export interface PullRequestPlan extends PullRequestInput {
+  id: string; repository: string; headBranch: string; headCommit: string; confirmationPhrase: string; expiresAt: string; blockers: string[]
+}
+export interface PullRequestResult { url: string; number: number; existing: boolean }
 
 export type GitOperationKind = 'commit' | 'push' | 'publish'
 export interface GitOperationPlan {
@@ -391,6 +484,8 @@ export interface WorkspaceInspection {
   filesChanged: number
   additions: number
   deletions: number
+  files?: Array<{ path: string; additions: number; deletions: number; binary: boolean }>
+  truncated?: boolean
 }
 
 export type DeliveryGuideAction = 'protect_source' | 'commit_task' | 'merge_branch' | 'restore_source' | 'cleanup'
@@ -413,16 +508,37 @@ export interface DeliveryGuide {
   steps: DeliveryGuideStep[]
 }
 
-export interface ForemanBridge {
+export interface ForemanBridge extends ConversationBridge, HistoryImportBridge {
+  loginConnector(kind: ExecutorKind, workspace: string): Promise<ConnectorLoginResult>
+  copyConnectorLoginCommand(kind: ExecutorKind): Promise<string>
+  openConnectorLoginHelp(kind: ExecutorKind): Promise<void>
+  openConnectorInstallHelp(kind: ExecutorKind): Promise<void>
+  inspectConnectorMaintenance(kind: ExecutorKind, checkLatest?: boolean): Promise<import('./connector-maintenance').ConnectorMaintenance>
+  updateConnector(kind: ExecutorKind, workspace: string): Promise<import('./connector-maintenance').ConnectorMaintenance>
+  openConnectorUpdateTerminal(kind: ExecutorKind, workspace: string): Promise<ConnectorLoginResult>
+  copyConnectorUpdateCommand(kind: ExecutorKind): Promise<string>
+  openConnectorUpdateHelp(kind: ExecutorKind): Promise<void>
+  openConnectorDesktopHelp(kind: ExecutorKind): Promise<void>
   getSettings(): Promise<AppSettings>
   saveSettings(settings: AppSettings): Promise<AppSettings>
   probeExecutors(): Promise<ExecutorCapability[]>
-  probeModel(kind: ExecutorKind, model: string, effort: Effort, workspace: string): Promise<ModelRuntimeStatus>
+  discoverConnector?(kind: ExecutorKind, workspace: string): Promise<ExecutorCapability>
+  probeModel(kind: ExecutorKind, model: string, effort: Effort, workspace: string, fresh?: boolean): Promise<ModelRuntimeStatus>
   probeCustomModel(model: ModelDefinition, workspace: string): Promise<ModelRuntimeStatus>
   scanModelCapabilities(targets: ModelCapabilityTarget[], workspace: string): Promise<ModelCapabilityScan>
   inspectAgentEnvironment(workspace: string): Promise<AgentEnvironment>
   inspectRepository(workspace: string): Promise<RepositoryInspection>
+  inspectRepositoryChanges(workspace: string): Promise<WorkspaceInspection>
+  listWorkspaceFiles(input: import('./workspace-files').WorkspaceFileRequest): Promise<import('./workspace-files').WorkspaceDirectory>
+  readWorkspaceFile(input: import('./workspace-files').WorkspaceFileRequest): Promise<import('./workspace-files').WorkspaceFilePreview>
+  switchRepositoryBranch(input: BranchSwitchInput): Promise<RepositoryInspection>
   inspectGitHubDelivery(workspace: string): Promise<GitHubDeliveryStatus>
+  readGitHubRepairFeedback(workspace: string): Promise<GitHubDeliveryStatus>
+  getGitHubFollowup(workspace: string): Promise<GitHubFollowup | null>
+  startGitHubFollowup(workspace: string, maxAttempts: number): Promise<GitHubFollowup>
+  stopGitHubFollowup(workspace: string): Promise<GitHubFollowup | null>
+  previewPullRequest(input: PullRequestInput): Promise<PullRequestPlan>
+  createPullRequest(planId: string, confirmation: string): Promise<PullRequestResult>
   cloneGitHubRepository(url: string): Promise<RepositoryInspection | null>
   openRepositoryRemote(url: string): Promise<string>
   planGitOperation(workspace: string, kind: GitOperationKind, message?: string): Promise<GitOperationPlan>
@@ -433,6 +549,7 @@ export interface ForemanBridge {
   startRun(input: TaskInput): Promise<RunSummary>
   approvePlan(runId: string): Promise<RunSummary>
   updateContract(runId: string, contract: ExecutionContract): Promise<RunSummary>
+  previewVerification(runId: string, contract?: ExecutionContract): Promise<VerificationCommandPlan>
   commandRun(runId: string, command: RunCommand): Promise<RunSummary>
   pauseRun(runId: string): Promise<void>
   resumeRun(runId: string, instructions?: string): Promise<RunSummary>

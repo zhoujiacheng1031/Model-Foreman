@@ -1,0 +1,163 @@
+/* One visible focus owner per control. Rings stay inside scroll and popup bounds. */
+:root { --focus-width: 2px; --focus-color: var(--accent); --control-border: #6c8073; --control-height: 38px; }
+:root[data-theme="light"] { --control-border: #7f9486; }
+
+/* Editable surfaces have a visible resting edge in both themes. */
+:is(.app-shell,.onboarding-shell,.connector-page) :is(input:where(:not([type=checkbox]):not([type=radio]):not([type=range])),textarea,select) {
+  border: 1px solid var(--control-border);
+  border-radius: var(--control-radius);
+  color: var(--ink);
+  background: var(--surface-raised);
+}
+:is(.app-shell,.onboarding-shell,.connector-page) :is(input,textarea)::placeholder { color: var(--soft); opacity: 1; }
+:is(.app-shell,.onboarding-shell,.connector-page) :is(input:where(:not([type=checkbox]):not([type=radio]):not([type=range])),select):not(:disabled):hover { border-color: var(--accent); }
+:is(.app-shell,.onboarding-shell,.connector-page) :is(button,summary,input,textarea,select) {
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+:is(.app-shell,.onboarding-shell,.connector-page) :is(.quiet-button,.primary,.merge-button,.danger-button) { border-radius: var(--control-radius); }
+:is(.app-shell,.onboarding-shell,.connector-page) .quiet-button:enabled { border-color: var(--control-border); background: var(--surface-raised); }
+:is(.app-shell,.onboarding-shell,.connector-page) .quiet-button:hover:enabled { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+:is(.app-shell,.onboarding-shell,.connector-page) .primary:hover:enabled { transform: none; background: var(--accent-hover); color: var(--on-accent); }
+:is(.app-shell,.onboarding-shell,.connector-page) :is(button,input,textarea,select):disabled { cursor: not-allowed; }
+:is(.app-shell,.onboarding-shell,.connector-page) :is(.primary,.quiet-button,.danger-button,.merge-button):disabled { opacity: .55; transform: none; }
+
+:is(.app-shell,.onboarding-shell,.connector-page) :where(button,summary,a[href],input,textarea,select,[tabindex]:not([tabindex="-1"])):focus-visible,
+:is(.app-shell,.onboarding-shell,.connector-page) :is(input,textarea,select):focus-visible,
+.app-shell .composer-card :is(input,textarea,select):focus-visible {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+:is(.app-shell,.onboarding-shell,.connector-page) :is(input,textarea,select) { min-width: 0; max-width: 100%; }
+
+/* Search fields are a single surface including the icon, rather than two nested inputs. */
+.app-shell :is(.conversation-search,.sidebar-search,.history-search,.knowledge-search,.project-switcher-search,.ide-settings-search,.branch-search) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--control-height);
+  padding-inline: 10px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--control-radius);
+  background: var(--surface-raised);
+  color: var(--soft);
+}
+.app-shell :is(.conversation-search,.sidebar-search,.history-search,.knowledge-search,.project-switcher-search,.ide-settings-search,.branch-search) > svg { flex: none; }
+.app-shell :is(.conversation-search,.sidebar-search,.history-search,.knowledge-search,.project-switcher-search,.ide-settings-search,.branch-search):hover { border-color: var(--accent); }
+.app-shell :is(.conversation-search,.sidebar-search,.history-search,.knowledge-search,.project-switcher-search,.ide-settings-search,.branch-search) > input,
+.app-shell :is(.conversation-search,.sidebar-search,.history-search,.knowledge-search,.project-switcher-search,.ide-settings-search,.branch-search) > input:focus,
+.app-shell :is(.conversation-search,.sidebar-search,.history-search,.knowledge-search,.project-switcher-search,.ide-settings-search,.branch-search) > input:focus-visible {
+  min-width: 0;
+  flex: 1;
+  width: 100%;
+  height: 36px;
+  font-size: 14px;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  outline: 0;
+  outline-offset: 0;
+  box-shadow: none;
+  background: transparent;
+  backdrop-filter: none;
+}
+.conversation-workspace-shell .workspace-sidebar-actions .conversation-search {
+  border: 1px solid var(--control-border);
+  border-radius: var(--control-radius);
+  background: var(--surface-raised);
+  margin-block: 8px 6px;
+}
+.app-shell :is(.conversation-search,.sidebar-search,.history-search,.knowledge-search,.project-switcher-search,.ide-settings-search,.branch-search):focus-within {
+  border-color: var(--focus-color);
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: calc(-1 * var(--focus-width));
+  box-shadow: none;
+}
+
+/* A message editor delegates focus to its surface; toolbar buttons keep their own ring. */
+.app-shell :is(.conversation-composer,.run-supplement-composer) > textarea { border: 0; border-radius: 0; background: transparent; }
+.app-shell :is(.conversation-composer,.run-supplement-composer):focus-within {
+  outline: 0;
+  box-shadow: none;
+  border-color: var(--line);
+}
+.app-shell :is(.conversation-composer,.run-supplement-composer):has(> textarea:focus) {
+  border-color: var(--focus-color);
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+.app-shell :is(.conversation-composer,.run-supplement-composer) > textarea:focus-visible {
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  outline-offset: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+/* Native inputs remain keyboard operable; their visible proxy owns the indicator. */
+.app-shell :is(.toggle-row,.executor-option,.skill-options label) > input:focus-visible,
+.onboarding-shell .onboarding-default-choice > input:focus-visible {
+  outline: 0;
+  outline-offset: 0;
+  box-shadow: none;
+}
+.app-shell .toggle-row:has(> input:focus-visible),
+.app-shell .skill-options label:has(> input:focus-visible),
+.app-shell .executor-option input:focus-visible + .executor-option-surface,
+.onboarding-shell .onboarding-default-choice:has(> input:focus-visible) {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+.app-shell .toggle-row input:focus-visible + i { outline: 0; box-shadow: none; }
+.app-shell .readable-select:has(> select:focus-visible) { outline: var(--focus-width) solid var(--focus-color); outline-offset: calc(-1 * var(--focus-width)); }
+
+/* Secondary menus are real buttons with consistent dismissal and focus return. */
+.action-menu { position: relative; flex: none; }
+.app-shell .action-menu:not(.compact-action-menu)>button.action-menu-trigger { display: inline-flex; align-items: center; justify-content: center; gap: 7px; width: auto; min-width: 78px; height: auto; min-height: 38px; padding: 8px 10px; white-space: nowrap; font-size: 13px; }
+.action-menu-trigger[aria-expanded=true] { color: var(--accent); background: var(--accent-soft); }
+.action-menu-trigger[aria-expanded=true]>svg { transform: rotate(180deg); }
+.app-shell .action-menu>.action-menu-content { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; display: grid; gap: 6px; min-width: 176px; max-width: min(280px,calc(100vw - 40px)); padding: 8px; border: 1px solid var(--control-border); border-radius: var(--control-radius); background: var(--surface-raised); box-shadow: 0 8px 24px #0002; }
+.app-shell .action-menu-content>button { width: 100%; justify-content: flex-start; }
+.app-shell .action-menu-content>.danger-button { border-color: var(--danger-line); color: var(--danger); background: var(--danger-soft); }
+.app-shell .action-menu-content>.danger-button:hover:enabled { border-color: var(--danger); color: var(--danger); background: var(--danger-soft); }
+
+/* Navigation keeps its compact layout; hover and selection remain visible. */
+.conversation-workspace-shell .workspace-navigation>button:hover:not([aria-current]) { color: var(--ink); background: var(--surface-hover); }
+.conversation-workspace-shell .workspace-project-row .workspace-project-new { opacity: 1; color: var(--muted); }
+.conversation-workspace-shell .workspace-project-row button:hover { background: var(--accent-soft); color: var(--accent); }
+.conversation-workspace-shell .workspace-project-row .workspace-project-disclosure:hover { background: var(--surface-hover); }
+.app-shell .status-dot:is(.awaiting_approval,.awaiting_review_approval,.paused) { background: var(--warning); }
+.app-shell .status-dot:is(.queued,.cancelled,.discarded) { background: var(--soft); }
+.app-shell .status-dot { width: 7px; height: 7px; }
+.history-run-title:has(.status-dot:is(.awaiting_approval,.awaiting_review_approval,.paused)) .history-status { color: var(--warning); font-weight: 550; }
+.app-shell :is(.task-usage-summary,.goal-runtime-summary,.knowledge-source-details,.knowledge-diagnostics,.workspace-remote-checks,.onboarding-maintenance) > summary { min-height: 38px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--surface-raised); color: var(--muted); }
+.app-shell :is(.task-usage-summary,.goal-runtime-summary,.knowledge-source-details,.knowledge-diagnostics,.workspace-remote-checks) > summary:hover { border-color: var(--control-border); background: var(--surface-hover); }
+.app-shell .branch-note { margin: 12px 18px; padding: 10px 12px; border: 1px solid var(--warning-line); border-radius: var(--control-radius); color: var(--warning); background: var(--warning-soft); font-size: 13px; line-height: 1.7; }
+.project-switcher-empty { padding: 20px 12px; color: var(--soft); font-size: 13px; line-height: 1.7; text-align: center; }
+
+/* Shared form scale also applies to settings, connection maintenance and setup. */
+.app-settings-page .settings-page-heading h1 { font-size: 26px; }
+.app-settings-page :is(.ide-settings-results>button,.ide-settings-results>p,.auto-save-status,.memory-settings-head span,.verification-fields label>span,.confidence-field,.workflow-presets p,.workflow-presets label,.workflow-overview small,.parallel-member-foot,.role-prompt-editor) { font-size: 13px; }
+.app-settings-page .settings-content :is(.memory-settings-head b,.readable-select-value,.connector-detail h2,.connector-models h3) { font-size: 14px; }
+.app-settings-page .settings-content :is(.quiet-button,.primary,.merge-button,.danger-button) { min-height: 38px; font-size: 13px; }
+.app-settings-page .settings-content :is(input:where(:not([type=checkbox]):not([type=radio]):not([type=range])),select) { min-height: 38px; }
+.app-shell .settings-content :is(input:where(:not([type=checkbox]):not([type=radio]):not([type=range])),textarea,select) { border-color: var(--control-border); background: var(--surface-raised); }
+.app-shell .document-workbench .draft-field :is(input,textarea),
+.app-shell .goal-fields :is(input,textarea) { border: 1px solid var(--control-border); border-radius: var(--control-radius); background: var(--surface-raised); }
+.app-settings-page .settings-content .readable-select>select { min-height: 0; border: 0; }
+.app-settings-page .settings-content .readable-select { border-color: var(--control-border); }
+:is(.app-shell,.onboarding-shell,.connector-page) .connector-maintenance :is(dt,dd,summary,p,code,pre,.connector-update-state,.quiet-button,.maintenance-error) { font-size: 13px; }
+:is(.app-shell,.onboarding-shell,.connector-page) .connector-maintenance .quiet-button { min-height: 38px; }
+.connector-inventory-summary,.connector-inventory-summary>span { font-size: 13px; }
+.onboarding-shell :is(.onboarding-intro p,.onboarding-client-list b,.onboarding-setup-row h3,.onboarding-api-empty h3,.onboarding-next-steps h3,.onboarding-model-heading,.onboarding-model-fields select,.onboarding-default-choice b) { font-size: 14px; }
+.onboarding-shell :is(.onboarding-client-list small,.onboarding-connection header p,.onboarding-setup-row p,.onboarding-setup-row small,.onboarding-command code,.onboarding-model-heading small,.onboarding-model-fields label,.onboarding-feedback,.onboarding-connection-footer,.onboarding-footer>span,.onboarding-default-choice small,.onboarding-next-steps p,.onboarding-state) { font-size: 13px; }
+.onboarding-shell :is(.quiet-button,.primary,.onboarding-skip) { min-height: 38px; font-size: 13px; }
+.onboarding-shell .onboarding-list-heading button { width: 34px; height: 34px; }
+.onboarding-shell .onboarding-model-fields select { height: 38px; }
+.onboarding-shell .onboarding-state:not(.ready) { padding: 4px 8px; border-radius: 5px; color: var(--warning); background: var(--warning-soft); }
+.onboarding-shell .onboarding-client-list>button:hover:not([aria-pressed=true]) { background: var(--surface-hover); border-color: var(--control-border); }
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.app-shell,.onboarding-shell,.connector-page) :is(button,summary,input,textarea,select) { transition: none; }
+  :is(.app-shell,.onboarding-shell,.connector-page) .spin { animation: none; }
+}

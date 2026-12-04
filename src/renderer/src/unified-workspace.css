@@ -1,0 +1,115 @@
+/* Every application page lives beside the same project and conversation sidebar. */
+.unified-conversation-shell .conversation-main[hidden]{display:none!important}
+.unified-conversation-shell .conversation-tool{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;background:var(--surface);container:application-content / inline-size}
+.unified-conversation-shell .conversation-tool>.page{flex:1;min-width:0;min-height:0;max-width:none;width:100%;margin:0;padding:0 28px 28px;overflow:auto;overscroll-behavior:contain;background:var(--surface)}
+.unified-conversation-shell .conversation-tool>.page>.page-command-bar{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:54px;margin:0 -28px 24px;padding:8px 28px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:var(--surface);box-shadow:none}
+.unified-conversation-shell .page-command-bar .page-command-icon{background:transparent;border:0;box-shadow:none;color:var(--muted);width:20px;height:20px;min-width:20px;min-height:20px}
+.unified-conversation-shell .page-command-bar b{font-size:var(--font-body);font-weight:550}
+.unified-conversation-shell .page-command-bar small{display:none}
+.unified-conversation-shell .topbar{justify-content:flex-start;gap:12px}
+.unified-conversation-shell .topbar-actions{margin-left:auto;min-width:0;flex-shrink:0}
+.unified-conversation-shell .conversation-document-tabs{flex:none;display:flex;min-width:0;min-height:48px;padding:0 18px;border-bottom:1px solid var(--line);background:var(--surface)}
+.unified-conversation-shell .conversation-document-tabs .workspace-tabs{flex:1;width:100%;min-width:0;max-width:100%;padding:0}
+.unified-conversation-shell .conversation-tool>.workbench{padding:0;max-width:none}
+.unified-conversation-shell .conversation-tool>.app-settings-page{display:flex;flex-direction:column;padding:0;overflow:hidden}
+.unified-conversation-shell .conversation-tool>.app-settings-page>.page-command-bar{position:static;flex:none;margin:0;padding:8px 28px;min-height:54px}
+.unified-conversation-shell .settings-layout{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;overflow:hidden}
+.unified-conversation-shell .settings-group-nav{flex:none;display:flex;flex-direction:row;gap:6px;padding:8px 28px;border:0;border-bottom:1px solid var(--line);overflow-x:auto;background:var(--surface)}
+.unified-conversation-shell .settings-group-nav button{flex:none;padding:9px 14px;border:1px solid transparent;border-radius:8px;color:var(--muted);text-align:center;white-space:nowrap}
+.unified-conversation-shell .settings-group-nav button[aria-current=page]{background:var(--accent-soft);border-color:var(--accent-line);color:var(--ink)}
+.unified-conversation-shell .settings-group-nav small{display:none}
+.unified-conversation-shell .settings-group-nav b{font-size:var(--font-sm);font-weight:550}
+.unified-conversation-shell .settings-content{flex:1;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;padding:24px 28px 32px}
+.unified-conversation-shell .settings-content-heading{max-width:1060px;margin:0 auto 22px;padding:0 0 18px;border-bottom:1px solid var(--line);align-items:center}
+.unified-conversation-shell .settings-content-heading h1{font-size:var(--font-2xl);font-weight:550;line-height:1.4}
+.unified-conversation-shell .settings-content-heading p{font-size:var(--font-sm);line-height:1.6;color:var(--muted);margin-top:6px}
+.unified-conversation-shell .settings-content>section{max-width:1060px;width:100%;margin-left:auto;margin-right:auto;border-radius:12px;background:var(--surface-raised);box-shadow:none}
+.unified-conversation-shell .settings-content>.connectors-view{padding:20px;border:1px solid var(--line)}
+.unified-conversation-shell .settings-content>.settings-workflow-settings{padding:20px;border:1px solid var(--line)}
+.unified-conversation-shell .settings-content :is(.verification-settings,.memory-settings){border:1px solid var(--line);border-radius:12px;padding:20px;background:var(--surface-raised)}
+.unified-conversation-shell .settings-content .role-card{background:var(--surface);border-radius:10px;box-shadow:none}
+.unified-conversation-shell .goal-layout{grid-template-columns:minmax(0,1fr)}
+.unified-conversation-shell .goal-list{display:flex;gap:8px;overflow:auto;padding-bottom:6px}
+.unified-conversation-shell .goal-list button{flex:0 0 220px;max-width:100%;border-radius:9px}
+.unified-conversation-shell .goal-detail{border:1px solid var(--line);border-radius:12px;min-height:260px;background:var(--surface-raised);box-shadow:none}
+.unified-conversation-shell :is(.goal-composer,.memory-card,.memory-project-group,.history-metrics>div){border-radius:12px;box-shadow:none;background:var(--surface-raised)}
+.unified-conversation-shell .run-history-page .history-filters{margin-top:0}
+.unified-conversation-shell .memory-head-actions{flex-wrap:wrap;justify-content:flex-end}
+@container application-content (max-width:760px){
+  .unified-conversation-shell .settings-content .workflow-editor .role-card{grid-template-columns:minmax(0,1fr)}
+  .unified-conversation-shell .settings-content .verification-fields{grid-template-columns:minmax(0,1fr)}
+  .unified-conversation-shell .settings-content .custom-model-fields{grid-template-columns:minmax(0,1fr)}
+  .unified-conversation-shell .settings-content :is(.custom-model-url,.custom-model-key){grid-column:auto}
+  .unified-conversation-shell .goal-fields,.unified-conversation-shell .memory-list{grid-template-columns:minmax(0,1fr)}
+  .unified-conversation-shell .goal-metrics{grid-template-columns:repeat(auto-fit,minmax(92px,1fr))}
+  .unified-conversation-shell .goal-head{flex-wrap:wrap;gap:14px}
+}
+@media(max-width:1100px){
+  .unified-conversation-shell .conversation-tool>.page{padding:0 20px 24px}
+  .unified-conversation-shell .conversation-tool>.page>.page-command-bar{margin:0 -20px 20px;padding:12px 20px}
+  .unified-conversation-shell .conversation-tool>.app-settings-page{padding:0}
+  .unified-conversation-shell .conversation-tool>.app-settings-page>.page-command-bar{margin:0}
+  .unified-conversation-shell .settings-group-nav{padding:10px 20px}
+  .unified-conversation-shell .settings-content{padding:20px}
+}
+@media(max-width:900px){
+  .unified-conversation-shell .conversation-tool>.page{padding:0 16px 20px}
+  .unified-conversation-shell .conversation-tool>.page>.page-command-bar{margin:0 -16px 16px;padding:12px 18px;gap:8px;flex-wrap:wrap}
+  .unified-conversation-shell .conversation-tool>.page>.page-command-bar small{display:none}
+  .unified-conversation-shell .conversation-tool>.app-settings-page{padding:0}
+  .unified-conversation-shell .conversation-tool>.app-settings-page>.page-command-bar{margin:0}
+  .unified-conversation-shell .settings-group-nav{padding:10px 14px}
+  .unified-conversation-shell .settings-group-nav button{padding:8px 12px}
+  .unified-conversation-shell .settings-content{padding:18px 16px 24px}
+  .unified-conversation-shell .settings-content>section{padding:16px}
+  .unified-conversation-shell .settings-content-heading{align-items:flex-start;gap:10px}
+  .unified-conversation-shell .settings-content-heading h1{font-size:var(--font-xl)}
+  .unified-conversation-shell .conversation-document-tabs{padding:0 10px}
+  .unified-conversation-shell .topbar-actions button{padding:7px 9px;font-size:var(--font-sm)}
+}
+
+.unified-conversation-shell .conversation-document-tabs .workspace-tabbar{display:flex;align-items:stretch;flex:1;min-width:0;max-width:100%;background:transparent;gap:8px}
+.unified-conversation-shell .conversation-document-tabs [role=tablist]{display:flex;flex:1;align-items:stretch;min-width:0;overflow-x:auto;padding:0;gap:4px;background:transparent}
+.unified-conversation-shell .conversation-document-tabs .workspace-tab{display:flex;flex:0 0 160px;align-items:center;min-width:120px;max-width:220px;height:48px;padding:0 6px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;box-shadow:none}
+.unified-conversation-shell .conversation-document-tabs .workspace-tab.selected{background:var(--surface-raised);border-bottom-color:var(--accent)}
+.unified-conversation-shell .conversation-document-tabs .workspace-tab>[role=tab]{flex:1;min-width:0;max-width:100%;height:40px;padding:0 8px;border:0;background:transparent;color:var(--muted);font-size:var(--font-sm)}
+.unified-conversation-shell .conversation-document-tabs .workspace-tab.selected>[role=tab]{color:var(--accent)}
+.unified-conversation-shell .conversation-document-tabs .workspace-tab-close{flex:none;width:24px;height:24px;padding:4px;border:0;background:transparent;color:var(--muted)}
+.unified-conversation-shell .conversation-document-tabs .workspace-tab-actions{display:flex;flex:none;align-items:center;gap:6px;padding:0;background:transparent}
+.unified-conversation-shell .conversation-document-tabs :is(.new-task-button,.workspace-menu-trigger){height:32px;padding:6px 9px;border:1px solid var(--line);border-radius:7px;background:var(--surface);font-size:var(--font-sm)}
+.unified-conversation-shell .workspace-missing-run>div{display:flex;gap:8px;justify-content:center;margin-top:12px}
+.workflow-presets { padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); margin-bottom: 18px; }
+.workflow-presets header { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.workflow-presets h3 { margin: 0 0 6px; font-size: 15px; }
+.workflow-presets p { color: var(--muted); font-size: 12px; line-height: 1.65; margin: 6px 0; }
+.workflow-presets p[role=alert] { color: var(--danger); }
+.workflow-preset-controls { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; margin: 16px 0; }
+.workflow-preset-controls label { flex: 1 1 200px; min-width: 0; display: grid; gap: 7px; font-size: 12px; }
+.workflow-preset-controls input, .workflow-preset-controls select { width: 100%; min-width: 0; height: 36px; }
+.workflow-preset-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.workflow-presets details { margin-top: 12px; font-size: 12px; }
+.workflow-presets summary { cursor: pointer; color: var(--muted); }
+.branch-picker { width:min(440px,calc(100vw - 32px)); max-height:min(600px,calc(100vh - 40px)); padding:0; border:1px solid var(--line); border-radius:14px; background:var(--surface-raised); color:var(--ink); box-shadow:0 20px 70px #0004; }
+.branch-picker::backdrop { background:#0005; }
+.branch-picker>header,.branch-current { display:flex; align-items:center; gap:10px; padding:16px 18px; border-bottom:1px solid var(--line); }
+.branch-picker>header { justify-content:space-between; }
+.branch-picker>header>div { display:flex; gap:10px; align-items:center; min-width:0; }
+.branch-picker>header span { display:grid; gap:5px; min-width:0; }
+.branch-picker>header small { color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:300px; }
+.branch-current { font-size:var(--font-sm); }
+.branch-current>span { color:var(--muted); flex:none; }
+.branch-current>b { min-width:0; overflow-wrap:anywhere; flex:1; }
+.branch-search { display:flex; align-items:center; gap:8px; margin:14px 18px; padding:0 10px; border:1px solid var(--line); border-radius:8px; color:var(--muted); }
+.branch-search input { width:100%; min-width:0; height:36px; padding:6px 0; border:0; background:transparent; }
+.branch-search:focus-within { outline:2px solid var(--accent); outline-offset:-2px; }
+.branch-search input:focus-visible { outline:0; }
+.branch-picker>nav { max-height:280px; overflow:auto; padding:0 10px 12px; }
+.branch-picker>nav>button { display:flex; align-items:center; gap:10px; width:100%; padding:12px 10px; border:0; border-radius:8px; background:transparent; text-align:left; color:var(--ink); }
+.branch-picker>nav>button:not(:disabled):hover { background:var(--surface-hover); }
+.branch-picker>nav>button[aria-current=true] { background:var(--accent-soft); opacity:1; }
+.branch-picker>nav>button>span { flex:1; min-width:0; display:grid; gap:4px; overflow-wrap:anywhere; }
+.branch-picker small,.branch-picker>nav>p { color:var(--muted); font-size:var(--font-xs); }
+.branch-picker>nav>p { display:flex; gap:8px; padding:10px; }
+.branch-note,.branch-error { font-size:var(--font-sm); line-height:1.6; margin:10px 18px; overflow-wrap:anywhere; }
+.branch-note { color:var(--muted); }.branch-error { color:var(--danger); }
+.branch-picker>footer { padding:12px 18px; border-top:1px solid var(--line); color:var(--muted); font-size:var(--font-xs); line-height:1.6; }

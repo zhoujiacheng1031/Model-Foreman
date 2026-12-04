@@ -26,7 +26,8 @@ describe('0.5.4 workbench and settings polish', () => {
   it('emphasizes task inputs and animates a shared card container for all run tabs', () => {
     expect(app).toContain('className="composer-input-stack"')
     expect(css).toContain('.composer-input-stack:focus-within')
-    expect(app).toContain('key={runTab} role="tabpanel"')
+    expect(app).toContain('key={`${selected?.id}:${runTab}`}')
+    expect(app).toContain('aria-labelledby={`run-detail-${selected?.id}-tab-${runTab}`} role="tabpanel"')
     expect(css).toContain('@keyframes run-tab-enter')
     expect(css).toContain('.run-tab-panel { padding:12px; border:1px')
   })

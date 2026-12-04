@@ -1,4 +1,5 @@
 import type { ExecutionContract, RunSummary } from '../../shared/contracts'
+import { verificationSkipMessage } from './verification-commands'
 
 function RawArtifact({ label, content }: { label: string; content?: string }) {
   return content ? <details className="raw-artifact"><summary>{label}（原始数据）</summary><pre>{content}</pre></details> : null
@@ -32,22 +33,26 @@ export function resultPreview(content: string): string {
   return first.length > 200 ? `${first.slice(0, 200)}…` : first
 }
 
-export function RunOverview({ run, onOpenProject, onEvidence }: { run?: RunSummary; onOpenProject: () => void; onEvidence: () => void }) {
+export function RunOverview({ run, onOpenProject, onEvidence, onVerification, onReverify, busy }: { run?: RunSummary; onOpenProject: () => void; onEvidence: () => void; onVerification?: () => void; onReverify?: () => void; busy?: boolean }) {
   const implementation = run?.implementationReport
   const review = run?.reviewDecision
   const verification = run?.verification
-  const files = implementation?.filesChanged ?? [...new Set(run?.contract?.steps.flatMap((step) => step.files) ?? [])]
+  const files = implementation?.filesChanged ?? run?.deliveryEvidence?.changedFiles ?? [...new Set(run?.contract?.steps.flatMap((step) => step.files) ?? [])]
+  const hasResult = Boolean(implementation || run?.result || run?.deliveryEvidence)
   return <div className="run-result-overview">
-    <section className="readable-artifact result-primary"><div className="result-heading"><h3>{implementation && files.length === 1 ? `变更 ${files[0]}` : '成果摘要'}</h3>{run?.resolution === 'merged' && <button className="quiet-button" onClick={onOpenProject}>打开成果目录</button>}</div>
-      {implementation ? <p className="plain-result">{resultPreview(implementation.summary)}</p> : <LegacySummary content={run?.result} empty="任务执行后将在这里显示成果摘要。" />}
-      {!!files.length && <div><h4>{implementation ? '变更文件' : '计划涉及文件（以变更证据为准）'}</h4><ul className="result-files">{files.map((file) => <li key={file}>{file}</li>)}</ul></div>}
+    <section className="readable-artifact result-primary"><div className="result-heading"><h2>{hasResult ? '成果摘要' : '任务目标'}</h2>{run?.resolution === 'merged' && <button className="quiet-button" onClick={onOpenProject}>打开成果目录</button>}</div>
+      {implementation ? <p className="plain-result">{implementation.summary}</p> : <LegacySummary content={run?.result ?? run?.contract?.summary ?? run?.objective} empty="任务执行后将在这里显示成果摘要。" />}
+      {!!files.length && <div className="result-file-section"><h3>{implementation || run?.deliveryEvidence ? '变更文件' : '计划涉及文件（以变更证据为准）'}<span>{files.length}</span></h3><ul className="result-files">{files.map((file) => <li key={file}><code>{file}</code></li>)}</ul></div>}
       {!!implementation?.unresolved.length && <div className="result-unresolved"><h4>未完成事项</h4><ul>{implementation.unresolved.map((item, i) => <li key={i}>{item}</li>)}</ul></div>}
-      {run?.error && <p role="alert" className="form-hint error">{run.error}</p>}
+      {run?.error && !['failed','paused'].includes(run.status) && <p role="alert" className="form-hint error">{run.error}</p>}
     </section>
-    <section className="readable-artifact review-summary"><p className={`verification-result ${verification?.status ?? 'pending'}`}>{!verification ? '独立验证：尚无记录' : verification.status === 'passed' ? '独立验证通过' : verification.status === 'failed' ? '独立验证未通过' : '独立验证已跳过：没有运行验证命令'}{review && <b> · 审核{review.verdict === 'approved' ? '通过' : review.verdict === 'blocked' ? '受阻' : '要求修改'}</b>}</p>
-      <RawArtifact label="阅读完整执行报告" content={run?.result ?? (implementation ? JSON.stringify(implementation, null, 2) : undefined)} />
-      {review ? <details className="review-details" open={review.verdict !== 'approved'}><summary>审核详情</summary><p>{review.summary}</p>{!!review.findings.length && <ul>{review.findings.map((finding, i) => <li key={i}><b>{finding.title}</b><p>{finding.requiredChange}</p></li>)}</ul>}<RawArtifact label="审核记录" content={run?.review} /></details> : <LegacySummary content={run?.review} empty="审核完成后会显示结论和待处理问题。" />}
-      <button className="quiet-button" onClick={onEvidence}>查看变更与验证证据</button>
+    <div className="result-assurance-grid">
+      <section className="readable-artifact result-assurance"><h3>独立验证</h3><p className={`verification-result ${verification?.status ?? 'pending'}`}>{!verification ? '独立验证：尚无记录' : verification.status === 'passed' ? '独立验证通过' : verification.status === 'failed' ? '独立验证未通过' : verificationSkipMessage(verification.commandPlan)}</p>{onVerification && <button className="quiet-button" onClick={onVerification}>查看验证记录</button>}</section>
+      <section className="readable-artifact result-assurance review-summary"><h3>审核结论</h3>{review ? <><b className="result-review-verdict" data-verdict={review.verdict}>审核{review.verdict === 'approved' ? '通过' : review.verdict === 'blocked' ? '受阻' : '要求修改'}</b><p>{review.summary}</p>{!!review.findings.length && <details className="review-details" open={review.verdict !== 'approved'}><summary>审核详情 · {review.findings.length} 项</summary><ul>{review.findings.map((finding, i) => <li key={i}><b>{finding.title}</b><p>{finding.requiredChange}</p></li>)}</ul></details>}</> : <LegacySummary content={run?.review} empty="审核完成后会显示结论和待处理问题。" />}</section>
+    </div>
+    <section className="result-records"><div className="result-evidence-actions"><button className="quiet-button" onClick={onEvidence}>查看变更证据</button>
+      {onReverify && <button className="quiet-button" disabled={busy} onClick={onReverify}>重新验证与审核</button>}
+      </div><RawArtifact label="阅读完整执行报告" content={run?.result ?? (implementation ? JSON.stringify(implementation, null, 2) : undefined)} /><RawArtifact label="审核记录" content={run?.review}/>
     </section>
   </div>
 }

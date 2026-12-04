@@ -21,6 +21,15 @@
   ]
   const runStatus = scenario === 'paused' ? 'paused' : scenario === 'failed' ? 'failed' : scenario === 'logs' ? 'implementing' : scenario === 'delivery' ? 'completed' : 'awaiting_approval'
   const run = { id: 'visual-run', title: '安全令牌轮换', objective: '完成认证升级', workspace: '/workspace/demo', executionWorkspace: '/tmp/foreman/demo', branch: 'foreman/token', baseCommit: 'abc', isolated: true, resolution: 'open', status: runStatus, checkpointPhase: scenario === 'paused' ? 'reviewing' : undefined, verification: scenario === 'paused' ? verification : undefined, error: scenario === 'failed' ? '执行器未能完成当前任务。' : undefined, usageTokens:92320,costUsd:.543,stageMetrics,createdAt: now, updatedAt: now, contract, plan: JSON.stringify(contract, null, 2) }
+  if (scenario === 'review-skipped' || scenario === 'review-strict' || scenario === 'intervention-review') Object.assign(run, {
+    workflow: scenario === 'review-strict' ? 'strict' : 'standard', status: 'awaiting_review_approval',
+    implementationReport: { summary: '已实现令牌轮换', filesChanged: ['src/auth/token.ts'], commandsRun: [], unresolved: [] },
+    reviewDecision: { verdict: 'approved', summary: '代码审核通过，等待核对验证证据', findings: [], confidence: .99 },
+    verification: scenario === 'intervention-review' ? verification : { ...verification, status: 'skipped', passed: false, checks: [] }, reviewHistory: []
+  })
+  if (scenario === 'delivery-reverify') Object.assign(run, { workflow: 'standard', status: 'completed', verification,
+    implementationReport: { summary: '已实现令牌轮换', filesChanged: ['src/auth/token.ts'], commandsRun: [], unresolved: [] },
+    reviewDecision: { verdict: 'approved', summary: '审核通过', findings: [], confidence: .99 }, reviewHistory: [] })
   const settings = { workspace: '/workspace/demo', maxReviewLoops: 2, roles: {
     planner: { executor: 'codex', model: 'gpt-5.6-sol', effort: 'high', prompt: '规划', skillMode:'auto', skills:[] }, implementer: { executor: 'codex', model: 'gpt-5.6-terra', effort: 'xhigh', prompt: '执行', skillMode:'auto', skills:[] }, reviewer: { executor: 'claude', model: 'opus', effort: 'high', prompt: '审核', skillMode:'auto', skills:[] }
   }, models:{codex:[{id:'gpt-5.6-sol',label:'GPT-5.6 Sol',efforts:['low','medium','high','xhigh','max'],source:'builtin'},{id:'gpt-5.6-terra',label:'GPT-5.6 Terra',efforts:['low','medium','high','xhigh','max'],source:'builtin'}],claude:[{id:'opus',label:'Claude Opus（别名）',efforts:['low','medium','high','xhigh','max'],source:'builtin'}],custom:[]}, approvals:{planner:{autoApprove:false,minConfidence:.9},reviewer:{autoApprove:true,minConfidence:.9}}, memory: { enabled: true, provider: 'local', maxItems: 6, maxChars: 6000, requireApproval: true, tencentdb: { endpoint: 'http://127.0.0.1:8420', serviceId: 'default', teamId: '', agentId: '', userId: '', gatewayTokenEnv: 'TDAI_GATEWAY_TOKEN', userKeyEnv: 'TDAI_USER_KEY' } }, verification: { enabled: true, commands: [], timeoutSeconds: 600, stopOnFailure: true } }
@@ -28,6 +37,16 @@
     { id: 'm1', workspace: '/workspace/demo', kind: 'constraint', title: '令牌轮换：验收规则', content: '旧刷新令牌在成功轮换后必须立即失效。', status: 'candidate', confidence: .92, sourceRunId: 'visual-run', sourceCommit: 'def123456789', sourceRef: 'contract.step:step-1.acceptance', sourceFiles: ['src/auth/token.ts'], createdAt: now, updatedAt: now, usageCount: 0 },
     { id: 'm2', workspace: '/workspace/demo', kind: 'procedure', title: '认证模块：发布步骤', content: '发布前必须执行认证回归套件并核对令牌重放检测。', status: 'needs_revalidation', confidence: .88, sourceRunId: 'older-run', sourceCommit: 'abc987654321', sourceRef: 'contract.step:release', sourceFiles: ['src/auth/token.ts', 'tests/auth.test.ts'], createdAt: now, updatedAt: now, usageCount: 3 }
   ]
+  // Long lists and long detail text exercise real viewport scroll ownership.
+  if (new URLSearchParams(location.search).get('scroll-fixture') === 'long') {
+    memories.splice(0, memories.length, ...Array.from({length: 40}, (_, index) => ({
+      id: `scroll-memory-${index}`, workspace: '/workspace/demo', kind: 'constraint',
+      title: `知识 ${String(index + 1).padStart(2, '0')}：验证格式与变更范围`,
+      content: index % 2 ? Array.from({length: 32}, (_, part) => `第 ${part + 1} 条适用条件：核对文件格式、执行独立验证，并记录可复用的验收证据。`).join('\n\n') : '短知识内容：只修改目标文件，核对格式并执行验证。',
+      status: new URLSearchParams(location.search).get('scroll-status') === 'candidate' ? 'candidate' : 'approved', confidence: .92, sourceRunId: 'visual-run', sourceCommit: 'def123456789',
+      sourceFiles: ['src/auth/token.ts'], createdAt: now, updatedAt: now, usageCount: index,
+    })))
+  }
   const visualEvents = scenario === 'logs' ? [
     {id:1,runId:run.id,at:now,phase:'planning',kind:'status',message:'规划者已完成仓库分析，正在生成执行合同。'},
     {id:2,runId:run.id,at:now,phase:'implementing',kind:'stdout',message:'Reading the authentication module and tracing refresh-token callers…'},
@@ -51,7 +70,448 @@
     listMemories: async () => memories, approveMemory: async () => memories[0], rejectMemory: async () => memories[0], forgetMemory: async () => {}, getMemoryStats: async () => ({ total: 2, candidate: 1, approved: 0, stale: 1 }), probeMemory: async () => ({ provider: 'local', ok: true, message: '本地 SQLite + FTS5 记忆已就绪' }), chooseWorkspace: async () => null, openWorkspace: async () => '', openTerminal: async () => '', onRunEvent: () => () => {},
     createGoal: async () => ({goal,tasks:goalTasks}), listGoals: async () => [goal], getGoal: async () => ({goal,tasks:goalTasks}), commandGoal: async () => ({goal,tasks:goalTasks})
   }
+  const contextDiff='diff --git a/src/auth/token.ts b/src/auth/token.ts\n--- a/src/auth/token.ts\n+++ b/src/auth/token.ts\n@@ -1 +1,2 @@\n-oldToken()\n+newToken()\n+rotateToken()\ndiff --git a/docs/notes.md b/docs/notes.md\nnew file mode 100644\n--- /dev/null\n+++ b/docs/notes.md\n@@ -0,0 +1 @@\n+Document the updated contract.\n'
+  const contextInspection={diff:contextDiff,stat:'2 files changed, 3 insertions(+), 1 deletion(-)',filesChanged:2,additions:3,deletions:1,files:[{path:'src/auth/token.ts',additions:2,deletions:1,binary:false},{path:'docs/notes.md',additions:1,deletions:0,binary:false}],truncated:false}
+  window.foreman.inspectRepositoryChanges=async()=>structuredClone(contextInspection)
+  if (scenario === 'ci-failure') {
+    githubDelivery.pullRequest.headCommit = repository.head + 'abcdef'
+    githubDelivery.pullRequest.reviewDecision = 'CHANGES_REQUESTED'
+    githubDelivery.pullRequest.checks[0].conclusion = 'FAILURE'
+    githubDelivery.workflowRuns[0].conclusion = 'failure'
+  }
+  if (scenario === 'github-error') Object.assign(githubDelivery, { errors: ['读取 PR 失败，请检查网络与仓库访问权限。', '读取 CI 工作流失败，请检查网络与仓库访问权限。'], pullRequest: undefined, workflowRuns: [], message: 'GitHub 状态读取不完整' })
+  window.workflowQA = { commands: [], starts: [], errors: [] }
+  window.addEventListener('error', event => window.workflowQA.errors.push(event.message))
+  window.foreman.previewVerification = async () => ({ mode: 'automatic', commands: ['npm test'], excluded: [] })
+  window.foreman.startRun = async input => { window.workflowQA.starts.push(input); Object.assign(run, input, { status: 'queued' }); return run }
+  if (scenario === 'github-loop' || scenario === 'github-pr-create') {
+    const head = 'a'.repeat(40)
+    Object.assign(repository, { branch: 'fix/auth', fullHead: head, head: head.slice(0,10), defaultBranch: 'main', clean: true, ahead: 0, staged: 0, unstaged: 0, untracked: 0 })
+    Object.assign(githubDelivery, { remoteHead: head })
+    if (scenario === 'github-pr-create') githubDelivery.pullRequest = undefined
+    else Object.assign(githubDelivery.pullRequest, { headRefName: 'fix/auth', headCommit: head, headRepository: 'acme/model-foreman', reviewDecision: 'CHANGES_REQUESTED',
+      comments: [{ id: 'thread-1', path: 'src/auth/token.ts', line: 42, body: 'reviewer: 请覆盖并发注销后旧令牌失效的场景。', url: 'https://github.com/acme/model-foreman/pull/42#discussion_r1', updatedAt: now, outdated: false }], reviews: [] })
+    let watch = null
+    window.foreman.getGitHubFollowup = async () => watch
+    window.foreman.startGitHubFollowup = async (workspace,maxAttempts) => { window.workflowQA.commands.push({ type: 'followup-start', workspace, maxAttempts }); return watch = { version:1,workspace,repository:'acme/model-foreman',branch:'fix/auth',expectedHead:head,enabled:true,status:'repairing',maxAttempts,attempts:1,runId:run.id,runHistory:[run.id],consumed:['feedback'],message:'已创建第 1 轮修复任务，遵守当前审批设置。',updatedAt:now } }
+    window.foreman.stopGitHubFollowup = async () => { window.workflowQA.commands.push({ type:'followup-stop' }); return watch = { ...watch,enabled:false,status:'stopped',message:'自动跟进已停止，已创建的任务和文件保留。' } }
+    window.foreman.previewPullRequest = async input => { window.workflowQA.commands.push({ type:'pr-preview',input }); return { ...input,id:'fixture-pr',repository:'acme/model-foreman',headBranch:'fix/auth',headCommit:head,baseBranch:input.baseBranch||'main',blockers:input.baseBranch==='fix/auth'?['PR 来源和目标不能是同一个分支']:[],confirmationPhrase:'创建 fix/auth 的草稿 PR',expiresAt:new Date(Date.now()+300000).toISOString() } }
+    window.foreman.createPullRequest = async (id,confirmation) => { window.workflowQA.commands.push({ type:'pr-create',id,confirmation }); githubDelivery.pullRequest={number:43,title:'修复登录状态',url:'https://github.com/acme/model-foreman/pull/43',state:'OPEN',isDraft:true,headRefName:'fix/auth',headCommit:head,baseRefName:'main',checks:[]};return{url:githubDelivery.pullRequest.url,number:43,existing:false} }
+  }
+  if (scenario === 'intervention-plan' || scenario === 'intervention-review') {
+    window.foreman.pauseRun = async () => {
+      window.workflowQA.commands.push({ type: 'pause' })
+      Object.assign(run, { checkpointPhase: run.status, status: 'paused', pauseReason: 'user' })
+    }
+    window.foreman.commandRun = async (_id, command) => {
+      window.workflowQA.commands.push(command)
+      if (command.type === 'resume') Object.assign(run, { status: command.instructions?.trim() ? 'queued' : run.checkpointPhase,
+        additionalInstructions: [run.additionalInstructions, command.instructions?.trim()].filter(Boolean).join('\n\n'), pauseReason: null })
+      return run
+    }
+  }
+  if (scenario === 'review-skipped' || scenario === 'review-strict' || scenario === 'delivery-reverify') window.foreman.commandRun = async (_id, command) => {
+    window.workflowQA.commands.push(command)
+    if (command.type === 'reverify') { run.status = 'awaiting_review_approval'; run.verification = { ...verification, completedAt: new Date().toISOString() }; run.reviewHistory.push({ attempt: 0, at: run.verification.completedAt, decision: run.reviewDecision }) }
+    if (command.type === 'approve_review') run.status = 'completed'
+    return run
+  }
+  if (scenario === 'conversation' || scenario === 'conversation-steering') {
+    const key='foreman:qa:'+scenario+':'+(new URLSearchParams(location.search).get('case')||'default')
+    let state=JSON.parse(localStorage.getItem(key)||'{"conversations":[],"details":{}}')
+    if(state.run)Object.assign(run,state.run)
+    const persist=()=>{state.run=structuredClone(run);localStorage.setItem(key,JSON.stringify(state))}
+    const clone=value=>structuredClone(value)
+    if(state.settings)Object.assign(settings,clone(state.settings))
+    window.foreman.getSettings=async()=>clone(settings)
+    window.foreman.saveSettings=async next=>{Object.assign(settings,clone(next));state.settings=clone(next);persist();return clone(settings)}
+    const refresh=id=>{const detail=state.details[id];detail.runs=detail.turns.filter(turn=>turn.runId).map(()=>clone(run));detail.revisions=Object.fromEntries(detail.runs.map(value=>[value.id,value.updatedAt]));return clone(detail)}
+    const sourceFixture=(index)=>({id:crypto.randomUUID(),name:['需求说明.md','界面截图.png','验收清单.txt','架构约束.md'][index%4].replace('.',index>3?`-${index}.`:'.'),path:`/fixtures/source-${index}`,kind:index%4===1?'image':'text',mime:index%4===1?'image/png':undefined,bytes:240+index,sha256:'a'.repeat(64),addedAt:now,excerpt:index%4===1?undefined:'保持现有接口，验收登录与令牌轮换。'})
+    window.foreman.chooseConversationSources=async id=>{const conversation=state.conversations.find(value=>value.id===id);conversation.sources=[...(conversation.sources??[]),sourceFixture((conversation.sources??[]).length)];conversation.sourceVersion=(conversation.sourceVersion??0)+1;state.details[id].conversation=clone(conversation);persist();return refresh(id)}
+    window.foreman.removeConversationSource=async(id,sourceId)=>{const conversation=state.conversations.find(value=>value.id===id);conversation.sources=(conversation.sources??[]).filter(source=>source.id!==sourceId);conversation.sourceVersion=(conversation.sourceVersion??0)+1;state.details[id].conversation=clone(conversation);persist();return refresh(id)}
+    window.foreman.previewConversationSource=async(id,sourceId)=>{const source=state.conversations.find(value=>value.id===id).sources.find(source=>source.id===sourceId);return source.kind==='image'?{source,dataUrl:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jWZkAAAAASUVORK5CYII='}:{source,text:source.excerpt+'\n这是完整来源预览。'}}
+    if(new URLSearchParams(location.search).get('context-fixture')==='rich'&&!state.contextInitialized){
+      for(const [workspace,title]of [['/workspace/demo','修复登录与令牌轮换'],['/workspace/demo','讨论下一阶段'],['/workspace/secondary','第二项目的开发对话']]){
+        const conversation={id:crypto.randomUUID(),workspace,title,model:clone(settings.roles.planner),createdAt:now,updatedAt:now,sources:workspace==='/workspace/demo'&&title.startsWith('修复')?Array.from({length:4},(_,i)=>sourceFixture(i)):[],sourceVersion:1}
+        state.conversations.push(conversation);state.details[conversation.id]={conversation,turns:[],runs:[],revisions:{}}
+      }
+      const first=state.conversations[0],turn={id:crypto.randomUUID(),conversationId:first.id,requestId:crypto.randomUUID(),text:'按需求说明修复登录问题，保留现有接口。',response:'已形成规划，等待批准后实施。',mode:'auto',status:'completed',runId:run.id,version:1,model:clone(settings.roles.planner),createdAt:now,updatedAt:now}
+      state.details[first.id].turns=[turn]
+      localStorage.setItem('foreman:conversation:'+encodeURIComponent('/workspace/demo')+':selected',first.id)
+      localStorage.setItem('foreman:recent-workspaces',JSON.stringify(['/workspace/demo','/workspace/secondary']))
+      state.contextInitialized=true;persist()
+    }
+    if(new URLSearchParams(location.search).get('context-fixture')==='rich'){
+      window.foreman.inspectRepository=async workspace=>({...clone(repository),workspace,root:workspace,name:workspace.split('/').at(-1),branch:workspace==='/workspace/secondary'?'develop':'main',branches:[{name:workspace==='/workspace/secondary'?'develop':'main',current:true}]})
+      const second={...clone(run),id:'secondary-run',workspace:'/workspace/secondary',title:'第二项目接口升级',branch:'foreman/secondary',executionWorkspace:'/tmp/foreman/secondary',status:'paused'}
+      window.foreman.listRuns=async()=>[clone(run),clone(second)]
+      window.foreman.getRun=async id=>({run:clone(id===second.id?second:run),events:[]})
+      window.foreman.inspectRun=async()=>({...clone(contextInspection),additions:7,deletions:2,files:[{path:'src/auth/token.ts',additions:7,deletions:2,binary:false}],filesChanged:1})
+    }
+    window.foreman.listConversations=async (workspace,scope='active')=>{const {conversationScope,sortConversations}=await import('/src/shared/conversation-management.ts');return clone(sortConversations(state.conversations.filter(value=>value.workspace===workspace&&conversationScope(value)===scope)))}
+    window.foreman.manageConversation=async(id,command)=>{
+      const {applyConversationManagement}=await import('/src/shared/conversation-management.ts')
+      const current=state.conversations.find(value=>value.id===id);if(!current)throw Error('对话不存在')
+      const detail=refresh(id)
+      if(command.type==='delete'||command.type==='archive'&&command.archived){if(detail.turns.some(turn=>['thinking','delegating'].includes(turn.status)))throw Error('主助手正在回复，请先停止或等待回复结束');if(detail.runs.some(run=>['queued','planning','implementing','verifying','reviewing'].includes(run.status)))throw Error('关联任务仍在执行或排队，请先暂停或完成任务')}
+      const next=applyConversationManagement(current,command,new Date().toISOString());Object.assign(current,next);for(const field of ['pinnedAt','archivedAt','deletedAt'])if(!next[field])delete current[field]
+      state.details[id].conversation=clone(current);persist();return clone(current)
+    }
+    window.foreman.createConversation=async workspace=>{const conversation={id:crypto.randomUUID(),workspace,title:'新对话',model:clone(settings.roles.planner),createdAt:now,updatedAt:now};state.conversations.unshift(conversation);state.details[conversation.id]={conversation,turns:[],runs:[],revisions:{}};persist();return refresh(conversation.id)}
+    window.foreman.getConversation=async id=>refresh(id)
+    window.foreman.setConversationModel=async(id,model)=>{state.details[id].conversation.model=clone(model);persist();return refresh(id)}
+    window.foreman.sendConversationMessage=async input=>{
+      const detail=state.details[input.conversationId]
+      if(detail.turns.some(turn=>turn.requestId===input.requestId))return refresh(input.conversationId)
+      window.workflowQA.commands.push({type:'conversation-send',...input})
+      const discussion=input.mode==='discuss'||/解释|方案|结构/.test(input.text)
+      const turn={...input,id:crypto.randomUUID(),status:'completed',model:clone(detail.conversation.model),response:discussion?'建议保持旧接口，在独立任务中实现并补充回归验证。':'我会委派任务修复登录状态，保留旧接口，并运行独立验证。',createdAt:now,updatedAt:now}
+      if(!discussion){turn.runId=run.id;run.status='awaiting_approval';run.verification=undefined;run.implementationReport=undefined;run.reviewDecision=undefined;run.updatedAt=new Date().toISOString()}
+      detail.turns.push(turn);detail.conversation.title=detail.conversation.title==='新对话'&&!detail.conversation.renamedAt?input.text.slice(0,36):detail.conversation.title;persist();return refresh(input.conversationId)
+    }
+    window.foreman.stopConversationReply=async id=>refresh(id)
+    window.foreman.commandConversationRun=async input=>{
+      window.workflowQA.commands.push({type:'conversation-command',...input})
+      if(input.revision!==run.updatedAt)throw Error('任务状态已变化')
+      if(input.command.type==='approve_plan'){run.status=scenario==='conversation-steering'?'implementing':'completed';if(scenario!=='conversation-steering'){run.verification=clone(verification);run.implementationReport={summary:'已修复登录状态恢复，并保留旧接口兼容。',filesChanged:['src/auth/token.ts'],commandsRun:['npm test'],unresolved:[]};run.reviewDecision={verdict:'approved',summary:'代码审核通过',findings:[],confidence:.99}}}
+      if(input.command.type==='pause')run.status='paused'
+      if(input.command.type==='resume')run.status='implementing'
+      if(input.command.type==='replan')run.contract.summary='保留旧接口，按新增约束重新实施'
+      run.updatedAt=new Date().toISOString();persist();return refresh(input.conversationId)
+    }
+    if(scenario==='conversation-steering'){
+      const listeners=new Set()
+      window.foreman.onConversationStream=listener=>{listeners.add(listener);return()=>listeners.delete(listener)}
+      window.foreman.sendConversationMessage=async input=>{
+        const detail=state.details[input.conversationId]
+        if(detail.turns.some(turn=>turn.requestId===input.requestId))return refresh(input.conversationId)
+        window.workflowQA.commands.push({type:'conversation-send',...input})
+        const hasTask=detail.turns.some(turn=>turn.runId)
+        const type=input.mode==='discuss'||/进度|哪里|解释/.test(input.text)?'reply':!hasTask?'delegate':/暂停/.test(input.text)?'pause_task':/继续|恢复/.test(input.text)?'resume_task':'update_task'
+        const response=type==='reply'?'当前任务状态已读取，执行会继续，保留现有接口。':type==='delegate'?'我会委派任务修复登录状态，并运行独立验证。':type==='update_task'?'已收到补充要求，正在等待原执行安全停止。':type==='pause_task'?'正在暂停原任务并保留文件。':'正在从原检查点继续任务。'
+        const turn={...input,id:crypto.randomUUID(),version:1,status:'thinking',model:clone(detail.conversation.model),createdAt:now,updatedAt:now}
+        detail.turns.push(turn);detail.conversation.title=detail.conversation.title==='新对话'&&!detail.conversation.renamedAt?input.text.slice(0,36):detail.conversation.title;persist()
+        const emit=text=>{if(turn.status!=='thinking')return;turn.partialResponse=text;turn.version++;persist();for(const listener of listeners)listener({conversationId:input.conversationId,turnId:turn.id,text,version:turn.version})}
+        setTimeout(()=>emit(response.slice(0,8)),250);setTimeout(()=>emit(response),700)
+        setTimeout(()=>{
+          if(turn.status!=='thinking'){window.workflowQA.commands.push({type:'late-reply-ignored',turnId:turn.id});return}
+          turn.response=response;turn.version++
+          if(type==='delegate'){turn.runId=run.id;run.status='awaiting_approval'}
+          if(['pause_task','resume_task','update_task'].includes(type)){
+            turn.intervention={type,runId:run.id,instructions:type==='update_task'?input.text:undefined,status:type==='update_task'?'waiting':'applied',message:type==='update_task'?'等待旧执行器安全退出，补充要求尚未应用。':type==='pause_task'?'任务已暂停，检查点保留。':'任务已恢复，仍需验证与审核。'}
+            run.status=type==='resume_task'?'implementing':'paused'
+          }
+          turn.status=type==='update_task'?'delegating':'completed';run.updatedAt=new Date().toISOString();persist()
+          if(type==='update_task')setTimeout(()=>{if(turn.status!=='delegating')return;run.status='implementing';run.additionalInstructions=[run.additionalInstructions,input.text].filter(Boolean).join('\n\n');turn.intervention.status='applied';turn.intervention.message='补充要求已记录到原任务，后续仍需通过验证与审核。';turn.status='completed';turn.version++;run.updatedAt=new Date().toISOString();persist()},2200)
+        },1100)
+        return refresh(input.conversationId)
+      }
+      window.foreman.stopConversationReply=async id=>{for(const turn of state.details[id].turns)if(turn.status==='thinking'){turn.status='interrupted';turn.error='已停止回复，原任务继续。';turn.version++}persist();return refresh(id)}
+    }
+  }
+</script>
+<script>
+  if(['conversation-coordination','conversation-activities'].includes(new URLSearchParams(location.search).get('scenario'))){
+    const key='foreman:qa:coordination:'+(new URLSearchParams(location.search).get('case')||'default')
+    const clone=value=>structuredClone(value),stamp=()=>new Date().toISOString()
+    let state=JSON.parse(localStorage.getItem(key)||'null')
+    if(!state){
+      const now=stamp(),id=crypto.randomUUID(),historyId=crypto.randomUUID(),batchId=crypto.randomUUID()
+      const roles={planner:{executor:'codex',model:'gpt-5.6-sol',effort:'high',prompt:'规划',skillMode:'auto',skills:[]},implementer:{executor:'codex',model:'gpt-5.6-terra',effort:'high',prompt:'实现',skillMode:'auto',skills:[]},reviewer:{executor:'claude',model:'opus',effort:'high',prompt:'审核',skillMode:'auto',skills:[]}}
+      const conversation={id,workspace:'/workspace/demo',title:'认证、测试与文档的独立委派',model:roles.planner,createdAt:now,updatedAt:now,policyVersion:1,policy:{maxConcurrentRuns:1,maxTasks:10,maxModelCalls:6}}
+      const original='方案 B：保持旧接口兼容，按认证实现、回归测试、使用文档分别推进。'+('只在声明的文件范围内修改；').repeat(60)
+      const turns=[{id:historyId,conversationId:id,requestId:crypto.randomUUID(),text:'必须保留旧接口；使用方案 B，先验证再交付。',response:original,mode:'discuss',status:'completed',version:1,model:roles.planner,createdAt:now,updatedAt:now}]
+      const names=['认证实现','回归测试','使用文档'],files=[['src/auth'],['tests/auth'],['docs/auth.md']]
+      const runs=names.map((title,index)=>({id:crypto.randomUUID(),title,objective:title,workspace:'/workspace/demo',executionWorkspace:'/tmp/foreman/independent-'+index,branch:'foreman/independent-'+index,baseCommit:'a'.repeat(40),isolated:true,resolution:'open',workflow:'standard',status:index===0?'completed':index===1?'paused':'queued',checkpointPhase:index===1?'implementing':undefined,pauseReason:index===1?'budget':undefined,error:index===1?'对话模型调用次数已达上限，请调整预算后明确继续。':undefined,createdAt:now,updatedAt:now,fileScope:files[index],executionModels:{...roles,implementer:index===1?{...roles.implementer,executor:'claude',model:'opus'}:roles.implementer},implementationReport:index===0?{summary:'认证实现已完成，保持旧接口兼容。',filesChanged:['src/auth/token.ts'],commandsRun:['npm test'],unresolved:[]}:undefined,verification:index===0?{origin:'foreman-local-verifier',status:'passed',passed:true,commit:'a'.repeat(40),workspaceFingerprint:'fixture',startedAt:now,completedAt:now,checks:[{command:'npm test',passed:true,exitCode:0,durationMs:100,output:'passed'}]}:undefined,reviewDecision:index===0?{verdict:'approved',summary:'审核通过',findings:[],confidence:1}:undefined}))
+      const jobs=runs.map((run,index)=>({id:crypto.randomUUID(),conversationId:id,turnId:batchId,runId:run.id,files:files[index],workerId:index===1?'agent-1':'default',state:index===0?'completed':index===1?'paused':'waiting',createdAt:now,message:index===2?'等待对话预算与可用并发名额':undefined}))
+      turns.push({id:batchId,conversationId:id,requestId:crypto.randomUUID(),text:'按三个不重叠的范围委派，分别验收。',response:'已创建三个独立任务。认证实现已通过；测试任务保留暂停，文档任务等待预算。',runIds:runs.map(run=>run.id),mode:'auto',status:'completed',version:1,model:roles.planner,createdAt:now,updatedAt:now})
+      const summary={id:crypto.randomUUID(),conversationId:id,sourceHash:'fixture',createdAt:now,entries:[{turnId:historyId,user:turns[0].text,assistant:original.slice(0,140),assistantTruncated:true,runIds:[]}],originalChars:original.length,summaryChars:180}
+      state={conversation,turns,runs,jobs,summary}
+    }
+    const persist=()=>localStorage.setItem(key,JSON.stringify(state))
+    const detail=()=>{const policy=state.conversation.policy;return clone({conversation:state.conversation,turns:state.turns,runs:state.runs,jobs:state.jobs,summary:state.summary,revisions:Object.fromEntries(state.runs.map(run=>[run.id,run.updatedAt])),usage:{modelCalls:6,activeCalls:state.runs.filter(run=>run.status==='implementing').length,tokens:1600,costUsd:.12,unknownTokenCalls:0,unknownCostCalls:0,tasks:state.runs.length,blockedReason:policy.maxModelCalls<=6?'对话模型调用次数已达上限，请在对话预算中调整后明确继续。':undefined}})}
+    window.foreman.listConversations=async()=>[clone(state.conversation)]
+    window.foreman.getConversation=async()=>detail()
+    window.foreman.listRuns=async()=>clone(state.runs)
+    window.foreman.createConversation=async()=>detail()
+    window.foreman.setConversationModel=async(_id,model)=>{state.conversation.model=clone(model);persist();return detail()}
+    window.foreman.setConversationPolicy=async(_id,policy,version)=>{if(version!==state.conversation.policyVersion)throw Error('对话预算已变化');window.workflowQA.commands.push({type:'conversation-policy',policy,version});state.conversation.policy=clone(policy);state.conversation.policyVersion++;if(policy.maxModelCalls>6){for(const job of state.jobs.filter(job=>job.state==='waiting')){job.state='running';job.message=undefined;const run=state.runs.find(run=>run.id===job.runId);run.status='implementing';run.updatedAt=stamp()}}persist();return detail()}
+    window.foreman.sendConversationMessage=async input=>{state.turns.push({...input,id:crypto.randomUUID(),version:1,status:'completed',response:'已读取各任务当前状态，请选择具体任务后补充要求。',model:clone(state.conversation.model),createdAt:stamp(),updatedAt:stamp()});persist();return detail()}
+    window.foreman.commandConversationRun=async input=>{window.workflowQA.commands.push({type:'conversation-command',...input});const run=state.runs.find(run=>run.id===input.runId);if(input.command.type==='resume'){run.status='implementing';run.error='';run.pauseReason=null;state.jobs.find(job=>job.runId===run.id).state='running'}if(input.command.type==='pause')run.status='paused';run.updatedAt=stamp();persist();return detail()}
+    window.foreman.stopConversationReply=async()=>detail()
+    persist()
+  }
+</script>
+<script>
+if(new URLSearchParams(location.search).get('scenario')==='conversation-activities'){
+  const key='foreman:qa:coordination:'+(new URLSearchParams(location.search).get('case')||'default'),clone=value=>structuredClone(value),stamp=()=>new Date().toISOString()
+  let state=JSON.parse(localStorage.getItem(key))
+  if(!state.m4){
+    const legacy={...clone(state.runs[1]),id:crypto.randomUUID(),title:'历史任务：保持会话恢复',status:'paused',error:'用户暂停，检查点已保留',pauseReason:'user',fileScope:undefined}
+    state.runs=state.runs.slice(0,1);state.runs[0].resolution='merged';state.jobs=[];state.turns[1].runIds=[state.runs[0].id];state.conversation.title='目标、PR 检查与交付';state.conversation.policy.maxModelCalls=80;state.conversation.policy.maxTasks=20
+    state.turns.push({id:crypto.randomUUID(),conversationId:state.conversation.id,requestId:crypto.randomUUID(),text:'为兼容性升级建立长期目标，先给我提案。',response:'已整理为一个可验证的长期目标，请检查成功标准后确认。',mode:'auto',status:'completed',version:1,model:state.conversation.model,createdAt:stamp(),updatedAt:stamp(),goalProposal:{state:'pending',input:{title:'兼容性升级',objective:'保持现有接口，完成会话恢复并通过验证。',successCriteria:['现有接口回归通过'],constraints:['先验证，再逐项确认交付'],priority:50,maxIterations:4,maxTaskAttempts:2}}})
+    state.m4={goals:[],github:{enabled:false},events:[],legacy,stage:{},followup:null}
+  }
+  const persist=()=>localStorage.setItem(key,JSON.stringify(state))
+  const detail=()=>clone({conversation:state.conversation,turns:state.turns,runs:state.runs,jobs:state.jobs,linkedRunIds:state.runs.filter(run=>!state.turns.some(turn=>turn.runIds?.includes(run.id)||turn.runId===run.id)).map(run=>run.id),revisions:Object.fromEntries(state.runs.map(run=>[run.id,run.updatedAt])),usage:{modelCalls:6,activeCalls:0,tokens:1600,costUsd:.12,unknownTokenCalls:0,unknownCostCalls:0,tasks:state.runs.length},summary:state.summary})
+  const activities=()=>clone({...state.m4,candidates:{runs:state.runs.some(run=>run.id===state.m4.legacy.id)?[]:[state.m4.legacy],goals:[]}})
+  window.foreman.getConversation=async()=>detail();window.foreman.listConversations=async()=>[clone(state.conversation)];window.foreman.listRuns=async()=>clone(state.runs);window.foreman.getRun=async id=>({run:clone(state.runs.find(run=>run.id===id)||state.m4.legacy),events:[]})
+  window.foreman.getConversationActivities=async()=>activities()
+  window.foreman.commandConversationActivity=async(id,command)=>{
+    window.workflowQA.commands.push({type:'activity',conversationId:id,command:clone(command)})
+    if(command.type==='approve_goal'){
+      const turn=state.turns.find(turn=>turn.id===command.turnId);if(turn.goalProposal.state!=='pending')throw Error('提案状态已变化')
+      const run={...clone(state.runs[0]),id:crypto.randomUUID(),title:'兼容性升级 · 验收 1',resolution:'open',fileScope:undefined,updatedAt:stamp()};state.runs.push(run)
+      const goal={id:crypto.randomUUID(),...clone(turn.goalProposal.input),workspace:state.conversation.workspace,status:'waiting_approval',iteration:0,tokensUsed:1600,costUsedUsd:.12,createdAt:stamp(),updatedAt:stamp(),terminalReason:'当前任务已通过验收，等待在对话向导确认交付。'}
+      const task={id:crypto.randomUUID(),goalId:goal.id,title:'验收 1',objective:goal.objective,status:'waiting_approval',dependencies:[],order:0,attempt:1,maxAttempts:2,runId:run.id,runHistoryIds:[],createdAt:stamp(),updatedAt:stamp()};goal.currentTaskId=task.id
+      state.m4.goals.push({goal,tasks:[task],revision:stamp()});turn.goalProposal={...turn.goalProposal,state:'approved',goalId:goal.id};turn.version++
+    }
+    if(command.type==='dismiss_goal'){const turn=state.turns.find(turn=>turn.id===command.turnId);turn.goalProposal.state='dismissed';turn.version++}
+    if(command.type==='attach_run'&&!state.runs.some(run=>run.id===command.runId))state.runs.push(clone(state.m4.legacy))
+    if(command.type==='goal_command'){const detail=state.m4.goals.find(value=>value.goal.id===command.goalId);detail.goal.status=command.command==='pause'?'paused':'waiting_approval';detail.revision=stamp()}
+    if(command.type==='refresh_github'){
+      const head='a'.repeat(40),repository={connected:true,hasCommits:true,bootstrapEligible:false,workspace:state.conversation.workspace,root:state.conversation.workspace,detached:false,branch:'main',head,fullHead:head,ahead:0,behind:0,staged:0,unstaged:0,untracked:0,conflicts:0,clean:true,provider:'github',remoteWebUrl:'https://github.com/example/repo',branches:[],message:'已连接'}
+      state.m4.github={enabled:true,checkedAt:stamp(),repository,delivery:{available:true,authenticated:true,repository:'example/repo',remoteHead:head,polledAt:stamp(),message:'检查待处理',pullRequest:{number:18,title:'保持旧接口兼容',url:'https://github.com/example/repo/pull/18',state:'OPEN',isDraft:true,headRefName:'main',headCommit:head,headRepository:'example/repo',baseRefName:'main',reviewDecision:'CHANGES_REQUESTED',checks:[{name:'回归测试',status:'completed',conclusion:'failure'}]},workflowRuns:[{id:201,workflowName:'测试',title:'回归测试',status:'completed',conclusion:'failure',branch:'main',headCommit:head,event:'push',url:'https://github.com/example/repo/actions/runs/201',updatedAt:stamp()}]}}
+      if(!state.m4.events.some(event=>event.key==='ci-failure'))state.m4.events.push({id:crypto.randomUUID(),key:'ci-failure',kind:'github',message:'PR #18 · 回归测试失败 · 需要修改',at:stamp()})
+    }
+    if(command.type==='stop_github')state.m4.github.enabled=false
+    if(command.type==='start_followup')state.m4.followup={workspace:state.conversation.workspace,enabled:true,status:'watching',maxAttempts:command.maxAttempts,attempts:0,message:'自动跟进已开启；交付和推送仍需确认。'}
+    if(command.type==='stop_followup')state.m4.followup={...state.m4.followup,enabled:false,status:'stopped',message:'自动跟进已停止，现场保留。'}
+    persist();return activities()
+  }
+  const preview=runId=>{
+    const index=state.m4.stage[runId]||0,keys=['commit_task','merge_branch','cleanup'],titles=['创建任务提交','快进合并任务分支','清理隔离工作区'],labels=['创建任务提交','合并任务分支','完成交付并清理']
+    const value={id:crypto.randomUUID(),runId,expiresAt:new Date(Date.now()+300000).toISOString(),confirmationPhrase:index?labels[index]:'',guide:{runId,sourceChanges:{staged:0,unstaged:0,untracked:0},taskChanges:{staged:0,unstaged:index?0:1,untracked:0},sourceFiles:[],taskFiles:index?[]:['src/auth/token.ts'],merged:index===2,steps:keys.map((key,i)=>({key,title:titles[i],description:i===2?'删除本任务的隔离工作区与已合并分支。':'检查实际文件与已有验收证据后执行本地步骤。',status:i<index?'done':i===index?'ready':'pending',actionLabel:i===index?labels[i]:undefined}))}}
+    state.m4.preview=value;persist();return clone(value)
+  }
+  window.foreman.previewConversationDelivery=async(_id,runId)=>preview(runId)
+  window.foreman.executeConversationDelivery=async(id,previewId,action,confirmation)=>{
+    const value=state.m4.preview;if(value.id!==previewId||value.confirmationPhrase!==confirmation)throw Error('预览或确认已失效')
+    window.workflowQA.commands.push({type:'delivery-step',conversationId:id,runId:value.runId,action,confirmation})
+    state.m4.stage[value.runId]=(state.m4.stage[value.runId]||0)+1
+    if(state.m4.stage[value.runId]===3){const run=state.runs.find(run=>run.id===value.runId);run.resolution='merged';run.updatedAt=stamp();for(const detail of state.m4.goals)if(detail.tasks.some(task=>task.runId===run.id)){detail.goal.status='completed';detail.goal.terminalReason='全部成功标准已验证并交付';detail.tasks.forEach(task=>task.status='completed');detail.revision=stamp()}persist();return null}
+    return preview(value.runId)
+  }
+  window.foreman.continueRunConversation=async runId=>{if(!state.runs.some(run=>run.id===runId))state.runs.push(clone(state.m4.legacy));persist();return detail()}
+  window.foreman.listGoals=async()=>state.m4.goals.map(detail=>clone(detail.goal));window.foreman.getGoal=async id=>clone(state.m4.goals.find(detail=>detail.goal.id===id));persist()
+}
+const branchFixture=new URLSearchParams(location.search).get('branch-fixture')
+if(branchFixture){
+  Object.assign(repository,{clean:branchFixture!=='dirty',staged:0,unstaged:branchFixture==='dirty'?1:0,untracked:0,conflicts:0,fullHead:'a'.repeat(40),head:'a'.repeat(10),branches:[{name:'main',current:true,upstream:'origin/main'},{name:'feature/interface',current:false}]})
+  window.foreman.listRuns=async()=>[];window.foreman.listGoals=async()=>[]
+  window.branchQA={switches:[]}
+  window.foreman.switchRepositoryBranch=async input=>{
+    window.branchQA.switches.push(structuredClone(input))
+    if(branchFixture==='error')throw Error('分支被其他工作区占用，请刷新后重试')
+    if(input.expectedBranch!==repository.branch||input.expectedHead!==repository.fullHead)throw Error('分支状态已变化')
+    repository.branch=input.branch;repository.branches.forEach(branch=>branch.current=branch.name===input.branch)
+    return structuredClone(repository)
+  }
+}
+window.workspaceFileQA={requests:[]}
+window.foreman.listWorkspaceFiles=async input=>{
+  window.workspaceFileQA.requests.push({type:'list',...input})
+  const entries=input.path===''?[{name:'src',path:'src',kind:'directory'},{name:'README.md',path:'README.md',kind:'file'}]:input.path==='src'?[{name:'auth',path:'src/auth',kind:'directory'},{name:'main.ts',path:'src/main.ts',kind:'file'}]:[{name:'token.ts',path:'src/auth/token.ts',kind:'file'}]
+  return {path:input.path,entries,truncated:false}
+}
+window.foreman.readWorkspaceFile=async input=>{
+  window.workspaceFileQA.requests.push({type:'read',...input})
+  return {path:input.path,text:`// ${input.workspace} · ${input.runId||'source'}\nexport const fixture = true\n`,bytes:64,binary:false,truncated:false}
+}
+</script>
+<script>
+// Opt-in fixture for first-run setup; ordinary workspace scenarios remain existing installations.
+if (new URLSearchParams(location.search).has('onboarding')) {
+  for (const kind of ['antigravity','cursor','opencode','gemini','zcode']) settings.models[kind] = [{ id: kind === 'zcode' ? 'native-default' : 'connector-default', label: kind + ' 当前模型（原生配置）', efforts: ['default'], source: 'builtin' }]
+  const mode = new URLSearchParams(location.search).get('onboarding')
+  const bridge = window.foreman
+  const initialGet = bridge.getSettings
+  let savedSetup = JSON.parse(localStorage.getItem('foreman:qa:onboarding:' + new URLSearchParams(location.search).get('case')) || 'null')
+  bridge.getSettings = async () => ({ ...await initialGet(), ...(savedSetup || {}), onboarding: savedSetup?.onboarding || { version: 1, status: 'pending' } })
+  const originalSave = bridge.saveSettings
+  bridge.saveSettings = async value => { const saved = await originalSave(value); savedSetup = saved; localStorage.setItem('foreman:qa:onboarding:' + new URLSearchParams(location.search).get('case'), JSON.stringify(saved)); return saved }
+  window.onboardingQA = { actions: [], loggedIn: mode === 'ready', failure: '', saveFailure: false }
+  const qa = window.onboardingQA
+  const save = bridge.saveSettings
+  bridge.saveSettings = async value => { if (qa.saveFailure) throw new Error('模拟保存失败'); return save(value) }
+  bridge.probeExecutors = async () => {
+    if (mode === 'scan-error' && !qa.recovered) throw new Error('模拟检测失败')
+    return ['codex','antigravity','claude','cursor','opencode','gemini','zcode'].map(kind => ({ kind, installed: mode !== 'empty' && ['codex','antigravity'].includes(kind), authenticated: kind === 'codex' ? qa.loggedIn : undefined, executable: kind === 'antigravity' ? '/fixture/agy' : '/fixture/' + kind, version: 'fixture' }))
+  }
+  bridge.loginConnector = async kind => { qa.actions.push({ type: 'login', kind }); qa.loggedIn = true; return { opened: true, route: 'terminal', message: '已打开登录终端。完成认证后返回验证连接。' } }
+  bridge.copyConnectorLoginCommand = async kind => { qa.actions.push({ type: 'copy', kind }); return kind === 'antigravity' ? 'agy' : 'codex login' }
+  bridge.openConnectorInstallHelp = async kind => { qa.actions.push({ type: 'install-help', kind }) }
+  bridge.probeModel = async (kind, model, effort, workspace, fresh) => {
+    qa.actions.push({ type: 'probe', kind, model, effort, fresh })
+    const available = qa.loggedIn && !qa.failure
+    return { kind, model, effort, available, category: available ? 'ready' : qa.failure || 'authentication', message: available ? '当前连接已通过实际模型验证。' : qa.failure === 'quota' ? '当前账号额度不足，请检查订阅后重试。' : '当前账号未登录，请先登录后重试。', checkedAt: new Date().toISOString(), cached: false }
+  }
+}
+// Maintenance scenarios stay local: no network, installers, terminals or paid model calls.
+{
+  const bridge=window.foreman,qa=window.maintenanceQA={calls:[],states:{},phase:'queued',mode:'',sequence:0}
+  const get=bridge.getSettings;bridge.getSettings=async()=>{const settings=await get();for(const kind of ['opencode','gemini','antigravity','cursor','zcode'])settings.models[kind]??=[{id:'connector-default',label:kind+' 当前模型（原生配置）',efforts:['default'],source:'builtin'}];return settings}
+  if(new URLSearchParams(location.search).get('maintenance')==='all'){
+    bridge.probeExecutors=async()=>['codex','claude','opencode','gemini','antigravity','cursor','zcode'].map(kind=>({kind,installed:true,executable:'/fixture/'+kind,version:'1.0.0',authenticated:true,authenticationMessage:'fixture'}))
+    bridge.inspectAgentEnvironment=async()=>({desktops:[{kind:'claude',installed:true,appName:'Claude',appPath:'/fixture/Claude.app',version:'4.0.0',handoff:'cli-session',message:'fixture'}],skills:[],scannedAt:new Date().toISOString()})
+  }
+  if(new URLSearchParams(location.search).get('maintenance')==='hang')bridge.probeExecutors=()=>new Promise(()=>{})
+  bridge.inspectConnectorMaintenance=async(kind,checkLatest=false)=>{
+    const capability=(await bridge.probeExecutors()).find(item=>item.kind===kind)
+    const installed=!!capability?.installed,native=['cursor','antigravity','zcode'].includes(kind)
+    let state=qa.states[kind]??={kind,installed,executable:capability?.executable||'/fixture/'+kind,currentVersion:installed?(capability?.version||'1.0.0'):'未安装',status:installed?native?'native':'unchecked':'not_installed',method:kind==='codex'?'Homebrew':'原生更新器',command:installed&&kind!=='zcode'?kind==='codex'?'brew upgrade --cask codex':kind==='opencode'?'opencode upgrade':(kind==='antigravity'?'agy':kind==='cursor'?'agent':kind)+' update':undefined,canUpdate:installed&&kind!=='zcode',message:installed?'可检查更新，或按当前安装渠道更新客户端。':'先按官方说明安装，再重新检测。'}
+    if(checkLatest){qa.calls.push({type:'check',kind});state.status=qa.mode==='offline'?'check_failed':'update_available';state.latestVersion=qa.mode==='offline'?undefined:'2.0.0';state.checkedAt=new Date().toISOString();state.message=qa.mode==='offline'?'更新检查未完成，请稍后重试。':'发现官方新版本。'}
+    state.blockedReason=qa.mode==='busy'?'有任务正在执行，请结束后更新。':undefined
+    if(state.job){state.job.status=qa.phase;state.job.queuePosition=qa.phase==='queued'?2:undefined;state.job.startedAt=qa.phase==='queued'?undefined:new Date(Date.now()-3000).toISOString();state.job.message={queued:'已排队，等待前一个客户端更新完成。',running:'正在更新客户端…',verifying:'正在重新检测本机版本…',completed:'更新完成，已复查本机版本。',failed:'更新失败，请查看日志并重试。'}[qa.phase];state.job.log=qa.phase==='queued'?'等待开始…':qa.phase==='failed'?'权限不足，未修改安装。请在终端重试。':'正在下载并安装官方版本…';state.job.exitCode=qa.phase==='failed'?1:qa.phase==='completed'?0:undefined;if(qa.phase==='completed'){state.currentVersion='2.0.0';state.status='current';state.job.finishedAt=new Date().toISOString()}}
+    state.canUpdate=installed&&!!state.command&&!state.blockedReason&&!['queued','running','verifying'].includes(state.job?.status)
+    return JSON.parse(JSON.stringify(state))
+  }
+  bridge.updateConnector=async kind=>{qa.calls.push({type:'update',kind});if(qa.mode==='launch-error')throw Error('模拟启动失败');qa.phase='queued';const state=qa.states[kind];state.job={id:'fixture-update-'+(++qa.sequence),status:qa.phase,queuedAt:new Date().toISOString(),fromVersion:state.currentVersion,message:'已加入更新队列。',log:''};return bridge.inspectConnectorMaintenance(kind)}
+  bridge.copyConnectorUpdateCommand=async kind=>{qa.calls.push({type:'copy-update',kind});return qa.states[kind]?.command||''}
+  bridge.openConnectorUpdateTerminal=async kind=>{qa.calls.push({type:'terminal-update',kind});return{opened:true,route:'terminal',message:'已打开更新终端，完成后请重新检测。'}}
+  bridge.openConnectorUpdateHelp=async kind=>{qa.calls.push({type:'update-help',kind})}
+  bridge.openConnectorDesktopHelp=async kind=>{qa.calls.push({type:'desktop-help',kind})}
+}
+</script>
+<script>
+  // Readability fixtures cover every sidebar task group without starting work.
+  if (new URLSearchParams(location.search).get('brand-readability') === '1') {
+    const variants = [
+      ['approval', '等待批准：为认证模块补充兼容性检查', 'awaiting_approval', 'open'],
+      ['running', '实现登录状态恢复并验证已有接口保持兼容', 'implementing', 'open'],
+      ['delivery', '等待交付：完成任务后复查修改与验证结果', 'completed', 'open'],
+      ['history', '写一个一百字的 Codex 功能介绍，并说明适用场景', 'completed', 'merged']
+    ].map(([id, title, status, resolution]) => ({ ...structuredClone(run), id, title, status, resolution }))
+    window.foreman.listRuns = async () => structuredClone(variants)
+    window.foreman.getRun = async id => ({ run: structuredClone(variants.find(value => value.id === id)), events: [] })
+  }
+</script>
+<script>
+  if (new URLSearchParams(location.search).get('workspace-pages') === 'empty') {
+    window.foreman.listRuns = async () => []
+    window.foreman.listGoals = async () => []
+    window.foreman.listMemories = async () => []
+    window.foreman.getMemoryStats = async () => ({ candidate: 0, approved: 0, stale: 0, total: 0 })
+  }
 </script>
 <script type="module" src="/src/renderer/src/main.tsx"></script>
 </body>
 </html>
+<script>
+// Native metadata fixture exercises the same renderer/bridge shape without starting real providers.
+if(new URLSearchParams(location.search).has('native-connections')){
+  const mode=new URLSearchParams(location.search).get('native-connections'),bridge=window.foreman
+  const kinds=['codex','antigravity','claude','cursor','opencode','gemini','zcode']
+  const capabilities=kinds.map(kind=>({kind,installed:mode!=='empty'&&['codex','antigravity','claude','cursor'].includes(kind),executable:'/fixture/bin/'+kind,version:kind==='codex'?'0.172.0':kind==='antigravity'?'1.5.21':'2.1.334',authenticated:['codex','antigravity'].includes(kind),authenticationMessage:['codex','antigravity'].includes(kind)?'原生账号已登录':'请完成原生登录'}))
+  bridge.probeExecutors=async()=>structuredClone(capabilities)
+  window.nativeConnectionQA={actions:[]}
+  bridge.loginConnector=async kind=>{window.nativeConnectionQA.actions.push({type:'login',kind});return{opened:true,route:'terminal',message:'已打开登录终端。完成后返回点击“刷新状态”。'}}
+  if(new URLSearchParams(location.search).get('native-update-outcome')==='failed'){
+    const update=bridge.updateConnector
+    bridge.updateConnector=async(kind,workspace)=>{await update(kind,workspace);window.maintenanceQA.phase='failed';return bridge.inspectConnectorMaintenance(kind)}
+  }
+  bridge.discoverConnector=async(kind)=>{
+    const capability=structuredClone(capabilities.find(item=>item.kind===kind)),ready=capability.authenticated&&capability.installed
+    const models=!ready?[]:kind==='codex'?[{id:'gpt-native-a',label:'GPT Native A',efforts:['low','medium','high'],source:'discovered'},{id:'gpt-native-b',label:'GPT Native B',efforts:['low','high'],source:'discovered'}]:[{id:'gemini-native',label:'Gemini Native',efforts:['default'],source:'discovered'}]
+    return {...capability,connection:{transport:kind==='codex'?'app-server':kind==='antigravity'?'acp':'cli',state:mode==='error'&&kind==='codex'?'error':ready?'connected':'login_required',accountLabel:kind==='codex'?'ChatGPT 账号':undefined,models:mode==='error'&&kind==='codex'?[]:models,authMethods:kind==='antigravity'?['Google 账号','Gemini API key']:[],checkedAt:new Date().toISOString(),message:mode==='error'?'原生连接未完成，请检查客户端后重试。':ready?'已连接原生客户端，目录由当前账号提供。':'请完成原生登录后重新检测。'}}
+  }
+}
+</script>
+<script>
+// Native history import fixture. All records are synthetic; no native files or clients are touched.
+{
+ const mode=new URLSearchParams(location.search).get('history-import')
+ if(mode){
+  const imported=new Map(),baseList=window.foreman.listConversations,baseGet=window.foreman.getConversation,baseSend=window.foreman.sendConversationMessage,baseModel=window.foreman.setConversationModel
+  const candidates=[{id:'native-fixture-codex',provider:'codex',title:'Codex 项目架构讨论',workspace:'/workspace/demo',workspaceAvailable:true,messageCount:4},{id:'native-fixture-claude',provider:'claude',title:'Claude 登录问题排查',workspace:'/workspace/secondary',workspaceAvailable:true,messageCount:2},{id:'native-fixture-pi',provider:'pi',title:'Pi 离线项目记录',workspace:'/offline/reference',workspaceAvailable:false,messageCount:2}].map(value=>({...value,updatedAt:new Date().toISOString(),alreadyImported:false}))
+  const messages=id=>[{role:'user',text:id==='native-fixture-codex'?'先看看项目结构，给出建议。':'请回顾这次问题。',at:now},{role:'assistant',text:'这是从原生客户端导入的公开历史回答。工具调用和内部推理没有导入。',at:now},...(id==='native-fixture-codex'?[{role:'user',text:'我们保留现有接口。',at:now},{role:'assistant',text:'已记录：保持接口兼容。',at:now}]:[])]
+  const plan=providers=>({token:'fixture-history-plan',expiresAt:new Date(Date.now()+900000).toISOString(),sessions:mode==='empty'?[]:candidates.filter(item=>providers.includes(item.provider)).map(item=>({...item,alreadyImported:imported.has(item.id)})),warnings:[],scannedFiles:candidates.length})
+  window.foreman.scanConnectorHistory=async providers=>structuredClone(plan(providers))
+  window.foreman.chooseConnectorHistoryFiles=async()=>structuredClone(plan(['codex']))
+  window.foreman.previewConnectorHistory=async(token,id)=>{if(mode==='changed')throw Error('原始记录在预览后已变化，请重新扫描再导入。');return{session:plan(['codex','claude','pi']).sessions.find(item=>item.id===id),messages:messages(id),previewTruncated:false}}
+  window.foreman.importConnectorHistory=async input=>{
+   const result={imported:[],skipped:0,failed:[]},settings=await window.foreman.getSettings()
+   for(const id of input.sessionIds){
+    const candidate=candidates.find(item=>item.id===id);if(!candidate)throw Error('会话不在此预览中')
+    if(imported.has(id)){result.skipped++;continue}
+    if(mode==='changed'||mode==='partial'&&candidate.provider==='claude'){result.failed.push({id,message:'原始记录在预览后已变化，请重新扫描再导入。'});continue}
+    const workspace=input.destination==='current'?settings.workspace:candidate.workspace,conversation={id,workspace,title:candidate.title,model:structuredClone(settings.roles.planner),createdAt:now,updatedAt:now,importSource:{provider:candidate.provider,sessionId:id,importedAt:now}}
+    const text=messages(id),turns=[];for(const item of text){if(item.role==='user')turns.push({id:id+'-'+turns.length,conversationId:id,requestId:'history-'+turns.length,text:item.text,mode:'discuss',status:'completed',model:conversation.model,createdAt:now,updatedAt:now});else turns.at(-1).response=item.text}
+    imported.set(id,{conversation,turns,runs:[],jobs:[],revisions:{},usage:{modelCalls:0,activeCalls:0,tokens:0,costUsd:0,unknownTokenCalls:0,unknownCostCalls:0,tasks:0}});result.imported.push({id,title:conversation.title,workspace})
+   }
+   return structuredClone(result)
+  }
+  window.foreman.listConversations=async(workspace,scope)=>[...await baseList(workspace,scope),...([...imported.values()].filter(value=>value.conversation.workspace===workspace).map(value=>structuredClone(value.conversation)))]
+  window.foreman.getConversation=async id=>imported.has(id)?structuredClone(imported.get(id)):baseGet(id)
+  window.foreman.setConversationModel=async(id,model)=>{if(!imported.has(id))return baseModel(id,model);imported.get(id).conversation.model=structuredClone(model);return structuredClone(imported.get(id))}
+  window.foreman.sendConversationMessage=async input=>{if(!imported.has(input.conversationId))return baseSend(input);const detail=imported.get(input.conversationId);detail.turns.push({...input,id:crypto.randomUUID(),status:'completed',response:'已基于导入的公开历史继续讨论。',model:detail.conversation.model,createdAt:now,updatedAt:now});return structuredClone(detail)}
+ }
+}
+</script>
+<script>
+// All scroll fixtures are synthetic and opt-in; no native records are touched.
+if (new URLSearchParams(location.search).get('scroll-fixture') === 'long') {
+  const scrollGoals = Array.from({length: 35}, (_, index) => ({
+    ...goal, id: `scroll-goal-${index}`, title: `目标 ${String(index + 1).padStart(2, '0')}：持续验证`,
+    objective: index % 2 ? Array.from({length: 24}, (_, part) => `阶段 ${part + 1}：完成实现、验证和审查，记录交付证据。`).join('\n\n') : '完成一次可验证的改动。',
+  }))
+  window.foreman.listGoals = async () => structuredClone(scrollGoals)
+  window.foreman.getGoal = async id => ({goal: structuredClone(scrollGoals.find(item => item.id === id)), tasks: structuredClone(goalTasks)})
+  window.foreman.listWorkspaceFiles = async input => ({path: input.path, entries: Array.from({length: 80}, (_, index) => ({name: `file-${String(index + 1).padStart(2, '0')}.ts`, path: `file-${String(index + 1).padStart(2, '0')}.ts`, kind: 'file'})), truncated: false})
+  window.foreman.readWorkspaceFile = async input => ({path: input.path, text: Array.from({length: 200}, (_, index) => `// ${input.path} 第 ${index + 1} 行：只读内容`).join('\n'), bytes: 12000, binary: false, truncated: false})
+}
+</script>
+<script>
+// Current-shell task documents; every state is synthetic and opt-in.
+if (new URLSearchParams(location.search).has('task-state')) {
+  const state = new URLSearchParams(location.search).get('task-state')
+  run.status = state === 'approval' ? 'awaiting_approval' : state === 'review' ? 'awaiting_review_approval' : state === 'running' ? 'implementing' : ['failed','paused','cancelled'].includes(state) ? state : 'completed'
+  run.resolution = ['delivered','skipped','legacy'].includes(state) ? 'merged' : 'open'
+  run.implementationReport = {summary: '已完成认证模块的令牌轮换，旧令牌会在轮换后失效，并补充并发请求与注销回归测试。现有公开接口保持兼容。', filesChanged: ['src/auth/token.ts','tests/auth.test.ts'], commandsRun: ['npm test'], unresolved: []}
+  run.reviewDecision = {verdict:'approved',summary:'实现与验收标准一致，接口兼容，未发现阻塞问题。',findings:[],confidence:.99}
+  run.verification = structuredClone(verification)
+  if (['skipped','legacy'].includes(state)) {Object.assign(run.verification,{status:'skipped',passed:false,checks:[]});run.stageMetrics=stageMetrics.filter(item=>item.stage!=='verifier')}
+  if (['running','approval','failed','paused','cancelled'].includes(state)) {run.implementationReport=undefined;run.reviewDecision=undefined;run.verification=undefined}
+  if (state === 'legacy') {run.title='写一个一百字的 Codex 功能介绍';run.implementationReport=undefined;run.result=JSON.stringify({summary:'已在 README.md 保存介绍，历史记录保留原始执行报告。'});run.reviewDecision=undefined;run.review='介绍符合任务目标。'}
+  if (state === 'failed') {run.error='执行器连接中断，已有修改与执行记录已保留。';run.checkpointPhase='implementing'}
+  if (state === 'paused') {run.pauseReason='user';run.checkpointPhase='implementing';run.error=undefined}
+  if (new URLSearchParams(location.search).has('task-long')) {
+    run.title='核对多阶段认证改造的兼容性、交付证据与长期运行记录，保留现有接口和全部历史上下文'
+    run.branch='foreman/'+Array.from({length:8},()=> 'long-task-branch').join('-')
+    if (run.implementationReport) run.implementationReport.summary=Array.from({length:24},(_,index)=>`第 ${index+1} 项结果：已完成接口兼容性核对，并保存对应的独立验证与审核证据。`).join('\n\n')
+  }
+  if (new URLSearchParams(location.search).has('task-stale')) run.status='paused'
+  const taskEvents=Array.from({length:32},(_,index)=>({id:index+1,runId:run.id,at:now,phase:'implementing',kind:'status',message:`已完成第 ${index+1} 项上下文检查，正在核对已有任务的接口与验证证据。`}))
+  window.foreman.getRun=async()=>({run:structuredClone(run),events:structuredClone(taskEvents)})
+  window.foreman.inspectRun=async()=>({diff:'diff --git a/src/auth/token.ts b/src/auth/token.ts\n--- a/src/auth/token.ts\n+++ b/src/auth/token.ts\n@@ -1 +1 @@\n-export const token = "old"\n+export const token = "rotated"\n',stat:'src/auth/token.ts | 2 +-',filesChanged:1,additions:1,deletions:1})
+  if (new URLSearchParams(location.search).has('task-long')) window.foreman.inspectRun=async()=>({diff:'diff --git a/src/auth/token.ts b/src/auth/token.ts\n--- a/src/auth/token.ts\n+++ b/src/auth/token.ts\n@@ -1,70 +1,70 @@\n'+Array.from({length:70},(_,index)=>`-export const old${index} = false\n+export const new${index} = true`).join('\n'),stat:'src/auth/token.ts | 140 +-',filesChanged:1,additions:70,deletions:70})
+
+}
+</script>
+<script>
+// Large, local-only catalogs exercise hierarchy, search and exact identity selection.
+if (new URLSearchParams(location.search).has('model-picker')) {
+  const definition=(id,label=id)=>({id,label,efforts:['low','medium','high'],source:'discovered'})
+  settings.models.codex=['6.2','6.1','6','5.6'].flatMap(version=>['sol','astra','terra'].map(variant=>definition(`gpt-${version}-${variant}`,`GPT-${version} ${variant[0].toUpperCase()+variant.slice(1)}`)))
+  settings.models.codex.find(model=>model.id==='gpt-6.1-sol').efforts=['low','medium','high','xhigh','max']
+  settings.models.codex.find(model=>model.id==='gpt-6.1-astra').efforts=['medium','high','xhigh']
+  settings.models.codex.find(model=>model.id==='gpt-6.2-terra').efforts=['low']
+  settings.models.claude=['claude-opus-4-6','claude-opus-4-5','claude-sonnet-4-6','claude-sonnet-4-5','claude-haiku-4-5'].map(id=>definition(id,id.replaceAll('-',' ')))
+  const catalog=['claude-opus','claude-sonnet','claude-haiku','gemini-3.5','gemini-3.6','deepseek-v4.1','glm-5.3','gpt-6.1']
+  settings.models.opencode=catalog.flatMap((family,index)=>Array.from({length:5},(_,variant)=>definition(`opencode/${family}-${variant+1}`,`opencode/${family}-${variant+1}`)))
+  settings.models.custom=[{...definition('api:company','公司部署'),remoteModel:'gpt-6.1-sol',protocol:'openai-responses',baseUrl:'https://api.example.test/v1',apiKey:'fixture-only-not-a-secret'},{...definition('api:private','私有模型'),remoteModel:'custom-opaque',protocol:'openai-responses',baseUrl:'https://api.example.test/v1',apiKey:'fixture-only-not-a-secret'}]
+  settings.roles.planner={...settings.roles.planner,executor:'codex',model:'gpt-6.1-sol',effort:'medium'}
+  settings.roles.implementer={...settings.roles.implementer,executor:'codex',model:'gpt-6.1-astra',effort:'high'}
+  settings.roles.reviewer={...settings.roles.reviewer,executor:'claude',model:'claude-opus-4-6',effort:'medium'}
+  settings.execution={...settings.execution,maxParallelAgents:2,agents:[structuredClone(settings.roles.implementer),structuredClone(settings.roles.reviewer)]}
+  if(new URLSearchParams(location.search).get('model-picker')==='filtered')settings.connectors={...settings.connectors,codex:{enabled:true,hiddenModels:['gpt-6.2-astra'],favoriteModels:['gpt-6.1-sol']},opencode:{enabled:false}}
+  if(new URLSearchParams(location.search).get('model-picker')==='missing')settings.roles.planner.model='historical-unlisted-model'
+  const effortSave=new URLSearchParams(location.search).get('effort-save'),setModel=window.foreman.setConversationModel
+  if(effortSave)window.foreman.setConversationModel=async(id,model)=>{
+    if(effortSave==='fail')throw Error('无法保存推理强度（测试场景），请重试。')
+    if(effortSave==='slow')await new Promise(resolve=>setTimeout(resolve,1500))
+    return setModel(id,model)
+  }
+}
+</script>
+<script src="./browser/instruction-fixture.js"></script>

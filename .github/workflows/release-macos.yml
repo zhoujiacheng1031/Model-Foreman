@@ -34,15 +34,18 @@ jobs:
           else
             echo "Building an ad-hoc signed, non-notarized macOS package."
             npm run typecheck
-            npm test
+            npm test -- --maxWorkers=2
             npm run dist:mac:adhoc
           fi
+      - name: Verify the macOS installer payload
+        run: node scripts/verify-macos-package.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: model-foreman-macos-${{ github.ref_name }}
           path: |
             release/*.dmg
             release/*.zip
+            release/*-macos-verification.json
           if-no-files-found: error
           retention-days: 14
 

@@ -1,36 +1,70 @@
-import { ParallelSettings, AgentTaskPanel } from './parallel-agents'
+import { ModelPicker } from './model-picker'
+import { ModelEffortSelect } from './model-effort-select'
+import { configForModel } from './model-options'
+import { TaskDocumentHeader } from './task-document'
+import { useReadingPane } from './reading-pane'
+import { suggestedConnector } from './onboarding-state'
+import { ConnectorPage } from './connector-page'
+import type { HistoryImportResult } from '../../shared/connector-import'
+import { connectorEnabled } from '../../shared/connector-preferences'
+import { ForemanCat } from './foreman-cat'
+import { ActionMenu } from './action-menu'
+import { ProjectSwitcher } from './project-switcher'
+import { RepositoryActivity } from './repository-activity'
+import { EditorTabs, WorkspaceOutput, type EditorTab, type WorkspaceActivity } from './ide-workspace'
+import { ProjectWorkspace } from './project-workspace'
+import { taskNextAction, workspaceEntryScope } from './workspace-navigation'
+import type { WorkspaceFileRequest } from '../../shared/workspace-files'
+import { ParallelSettings } from './parallel-agents'
 import { WorkflowOverview } from './workflow-overview'
+import { WorkflowPresetManager } from './workflow-presets'
+import { BranchPicker } from './branch-picker'
+import { branchSwitchWorkBlocker } from '../../shared/repository-branches'
+import { applyWorkflowPreset, customModelInUse } from '../../shared/workflow-presets'
 import { filterRuns, initialRunTab, runCategory, runFilters, runStatusClass, runStatusLabel, type RunFilter, type RunDetailTab } from './run-presentation'
 import { ExecutorPicker, ExecutorLogo } from './executor-picker'
 import { ConnectorsView } from './connectors'
+import { mergeNativeCatalog } from './connector-catalog'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Activity, Bot, Brain, Check, ChevronDown, ChevronRight, CircleStop, Cpu, FolderGit2,
+  ArrowLeft, Plug, Activity, Brain, Check, ChevronDown, ChevronRight, CircleStop, Cpu, FolderGit2,
   FileDiff, FolderOpen, Gauge, GitMerge, LayoutDashboard, LoaderCircle, Play, Plus,
-  Monitor, PanelLeftClose, PanelLeftOpen, Pause, Puzzle, RefreshCw, RotateCcw, Save, Settings2, ShieldCheck, Sparkles, Target, TerminalSquare, Trash2, X,
+  PanelLeftClose, PanelLeftOpen, Pause, Puzzle, RefreshCw, RotateCcw, Save, Settings2, ShieldCheck, Sparkles, Target, TerminalSquare, Trash2, X,
   Github, GitBranch, CloudDownload, ExternalLink, GitPullRequest, Workflow, History, Search
 } from 'lucide-react'
 import type {
   AgentEnvironment, AppSettings, DeliveryGuide, DeliveryGuideAction, Effort, ExecutorCapability, ExecutorKind, GitHubDeliveryStatus, GoalCommand, GoalDetail, GoalSummary, GoalStatus, GoalTaskStatus, MemoryEntry, MemoryProviderHealth, MemoryStats, ModelCapabilityScan, ModelDefinition, ModelRuntimeStatus, RoleConfig, TencentDbSetupResult,
   GitOperationPlan, RepositoryInspection, RoleKey, RunCommand, RunEvent, RunStageMetric, RunStatus, RunSummary, WorkspaceInspection
 } from '../../shared/contracts'
-import foremanIcon from './assets/foreman-line-cat-icon.png'
-import { executorLabel, effortLabel, modelLabel } from '../../shared/executors'
-import { buildModelCapabilityTargets, selectableModelCatalog, customModelIsComplete, mergeConnectorScan } from './model-capabilities'
+import { executorLabel, effortLabel, modelLabel, usesNativeEffort, additionalCliKinds } from '../../shared/executors'
+import { selectableModelCatalog, customModelIsComplete, mergeConnectorScan } from './model-capabilities'
 import { defaultGoalBudget, goalBudgetError, goalBudgetInput, GoalBudgetFields, type GoalBudget } from './goal-budget'
 import { executorReadiness, modelReadiness } from './runtime-readiness'
 import { ContractSummary, RunOverview } from './run-artifacts'
-import { MemoryCurationDialog, MemoryApprovalDialog, needsMemoryCuration } from './memory-curation'
+import { useVerificationPreview, VerificationCommandPreview, VerificationExclusions, verificationSkipMessage, verificationStatusLabel, emptyVerificationMessage } from './verification-commands'
+import { cycleDialogFocus } from './dialog-focus'
+import { AppStatusBar } from './status-bar'
+import { RunDetailTabs } from './run-detail-tabs'
+import { ProjectKnowledge } from './project-knowledge'
 import type { TaskDraft } from './task-draft'
 import { useWorkspaceDocuments, hasDraftContent, MAX_WORKSPACE_TABS, tabLimitMessage, type WorkspaceDocuments } from './workspace-documents'
 import { WorkspaceTabs, workspaceTabId } from './workspace-tabs'
-import { TaskProgress } from './task-progress'
-import { ProjectHeading } from './project-heading'
+import { RunFocus, RunSupplementComposer } from './run-focus'
+import { ThemeSwitcher, useTheme } from './theme'
+import { DiffPanel } from './diff-view'
+import { TaskCommandSidebar } from './task-command-sidebar'
+import { ConversationWorkbench } from './conversation-workbench'
+import { TaskWorkflowPicker, ReviewDeliveryGate } from './task-workflow'
+import { taskWorkflows, workflowRoles } from '../../shared/task-workflow'
+import { reviewDeliveryBlockers } from '../../shared/review-policy'
+import { checkOutcome, githubRepairDraft } from '../../shared/github-feedback'
 import { RunRecoveryDialog } from './run-recovery'
+import { GitHubFollowupPanel } from './github-followup'
 import type { RunRecoveryPlan } from '../../shared/contracts'
 import { settingsGroups, readRecentWorkspaces, type SettingsSection } from './settings-navigation'
+import { Onboarding } from './onboarding'
 
-type View = 'workbench' | 'runs' | 'goals' | 'memory' | 'settings'
+type View = 'chat' | 'workbench' | 'runs' | 'goals' | 'memory' | 'settings' | 'files' | 'scm'
 
 const goalStatusLabel: Record<GoalStatus, string> = { active: '进行中', waiting_approval: '等待批准', paused: '已暂停', blocked: '已阻塞', completed: '已完成', failed: '失败', cancelled: '已取消' }
 const goalTaskStatusLabel: Record<GoalTaskStatus, string> = { pending: '等待依赖', ready: '待执行', running: '执行中', waiting_approval: '等待批准', completed: '已完成', failed: '失败', blocked: '已阻塞', invalidated: '已失效' }
@@ -42,10 +76,31 @@ const roleMeta: Record<RoleKey, { label: string; eyebrow: string; index: string 
 }
 
 export function App() {
-  const [view, setView] = useState<View>('workbench')
+  const { theme, changeTheme, saved: themeSaved } = useTheme()
+  const conversationEnabled = typeof window.foreman.listConversations === 'function'
+  const [view, setView] = useState<View>(conversationEnabled ? 'chat' : 'workbench')
+  const [connectorsOpen,setConnectorsOpen]=useState(false)
+  const [historyRevision,setHistoryRevision]=useState(0)
+  const [connectorRuntimeDirty,setConnectorRuntimeDirty]=useState(false)
+  const connectorOpener=useRef<HTMLElement|null>(null)
+  const [activity,setActivity]=useState<WorkspaceActivity>('conversations')
+  const [fileDocuments,setFileDocuments]=useState<Record<string,WorkspaceFileRequest[]>>({})
+  const [activeFiles,setActiveFiles]=useState<Record<string,string>>({})
+  const [scopeRunId,setScopeRunId]=useState('')
+  const [sidebarQuery, setSidebarQuery] = useState('')
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [showRepository, setShowRepository] = useState(false)
-  const [settingsSection, setSettingsSection] = useState<SettingsSection>('settings-connectors')
+  const [projectAnchor,setProjectAnchor]=useState({left:12,top:70,bottom:98})
+  const [outputOpen,setOutputOpen]=useState(false)
+  const [showBranches, setShowBranches] = useState(false)
+  const [branchFilter,setBranchFilter]=useState('')
+  const openBranches=(name='')=>{setBranchFilter(name);setShowBranches(true)}
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>('role-workflow-settings')
+  const [settingsConnector, setSettingsConnector] = useState<ExecutorKind>('codex')
+  const [onboardingOpen, setOnboardingOpen] = useState(false)
+  const [environmentScanning, setEnvironmentScanning] = useState(true)
+  const [environmentError, setEnvironmentError] = useState('')
+  const environmentRequestRef = useRef(0)
   const [recentWorkspaces, setRecentWorkspaces] = useState(() => readRecentWorkspaces(window.localStorage))
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [capabilities, setCapabilities] = useState<ExecutorCapability[]>([])
@@ -65,18 +120,19 @@ export function App() {
   const [gitOperationPlan, setGitOperationPlan] = useState<GitOperationPlan | null>(null)
   const [busy, setBusy] = useState<string>()
   const [actionError, setActionError] = useState('')
+  const [repositoryStatusError, setRepositoryStatusError] = useState('')
+  const [memoryFilter,setMemoryFilter]=useState('approved')
   const [memories, setMemories] = useState<MemoryEntry[]>([])
   const [memoryStats, setMemoryStats] = useState<MemoryStats>({ total: 0, candidate: 0, approved: 0, stale: 0 })
   const [memoryHealth, setMemoryHealth] = useState<MemoryProviderHealth>()
   const [tencentDbSetupResult, setTencentDbSetupResult] = useState<TencentDbSetupResult>()
   const [goals, setGoals] = useState<GoalSummary[]>([])
   const [selectedGoal, setSelectedGoal] = useState<GoalDetail | null>(null)
+  const [conversationEntry,setConversationEntry]=useState<{id:string;workspace:string}|null>(null)
   const [runMenu, setRunMenu] = useState<{ run: RunSummary; x: number; y: number } | null>(null)
-  const [collapsedProjects, setCollapsedProjects] = useState<Set<string>>(new Set())
   const [resumeTarget, setResumeTarget] = useState<RunSummary | null>(null)
   const [resumeSupplement, setResumeSupplement] = useState('')
   const [recovery, setRecovery] = useState<{ run: RunSummary; plan: RunRecoveryPlan } | null>(null)
-  const projectPickerRef = useRef<HTMLDialogElement>(null)
   const workspaceRef = useRef(settings?.workspace)
   workspaceRef.current = settings?.workspace
   const runMenuRef = useRef<HTMLDivElement>(null)
@@ -84,6 +140,7 @@ export function App() {
   const selectionRequestRef = useRef(0)
   const lastSavedSettingsRef = useRef('')
   const settingsSaveSequenceRef = useRef(0)
+  const settingsSaveTimerRef = useRef<number | undefined>(undefined)
 
   const selected = runs.find((run) => run.id === selectedId)
   const running = selected && ['queued', 'planning', 'implementing', 'verifying', 'reviewing'].includes(selected.status)
@@ -99,6 +156,7 @@ export function App() {
       .sort((a, b) => a.workspace === settings?.workspace ? -1 : b.workspace === settings?.workspace ? 1 : (b.tasks[0]?.updatedAt ?? '').localeCompare(a.tasks[0]?.updatedAt ?? ''))
   }, [runs, settings?.workspace, recentWorkspaces])
 
+
   useEffect(() => {
     if (!settings?.workspace) return
     setRecentWorkspaces((current) => {
@@ -108,16 +166,28 @@ export function App() {
     })
   }, [settings?.workspace])
 
-  function openSettings(section: SettingsSection) { setSettingsSection(section); setView('settings') }
+  function openSettings(section: SettingsSection, connector?: ExecutorKind) {
+    if(section==='settings-connectors'){setActionError('');if(connector)setSettingsConnector(connector);else if(settings)setSettingsConnector(suggestedConnector(settings,capabilities));if(!connectorsOpen)connectorOpener.current=document.activeElement instanceof HTMLElement?document.activeElement:null;setConnectorsOpen(true);return}
+    setConnectorsOpen(false);setSidebarCollapsed(false);setSettingsSection(section);setView('settings')
+  }
+  function closeConnectors(){setConnectorsOpen(false);setConnectorRuntimeDirty(false);window.setTimeout(()=>connectorOpener.current?.focus(),0)}
+  function importedHistory(result:HistoryImportResult){
+    if(result.imported.length)setHistoryRevision(value=>value+1)
+    setRecentWorkspaces(current=>{const next=[...new Set([...result.imported.map(item=>item.workspace),...current])].slice(0,20);try{window.localStorage.setItem('foreman:recent-workspaces',JSON.stringify(next))}catch{};return next})
+  }
 
-  useEffect(() => {
-    if (showRepository) projectPickerRef.current?.showModal()
-    else projectPickerRef.current?.close()
-  }, [showRepository])
+  function openProjectMenu(anchor?:HTMLElement) {
+    const target=anchor??document.querySelector<HTMLElement>('[aria-label="添加或打开项目"]')??document.querySelector<HTMLElement>('.statusbar-project-switch')
+    if(target){const rect=target.getBoundingClientRect();setProjectAnchor({left:rect.left,top:rect.top,bottom:rect.bottom})}
+    setActionError('');setShowRepository(true)
+  }
+
 
   async function openRun(id: string) {
-    const run = runs.find((item) => item.id === id)
-    if (!run || busy) return
+    if(busy)return
+    let run = runs.find((item) => item.id === id)
+    if(!run){try{run=(await window.foreman.getRun(id))?.run;if(run)setRuns(previous=>previous.some(item=>item.id===id)?previous:[run!,...previous])}catch(error){setActionError(error instanceof Error?error.message:String(error));return}}
+    if(!run){setActionError('任务记录已不存在，请返回主对话检查最新状态');return}
     const projectDocuments = documents.get(run.workspace)
     if (!projectDocuments.tabs.some((tab) => tab.id === `run:${id}`) && projectDocuments.tabs.length >= MAX_WORKSPACE_TABS) { setActionError(tabLimitMessage); return }
     if (run.workspace !== settings?.workspace) {
@@ -127,6 +197,15 @@ export function App() {
     try { documents.change(run.workspace, { type: 'open-run', runId: id }); setView('workbench') }
     catch (error) { setActionError(error instanceof Error ? error.message : String(error)) }
   }
+  async function continueInConversation(run:RunSummary){
+    if(!window.foreman.continueRunConversation||busy)return
+    await perform('conversation-continue',async()=>{
+      const detail=await window.foreman.continueRunConversation!(run.id)
+      if(detail.conversation.workspace!==settings?.workspace)await activateWorkspace(detail.conversation.workspace)
+      setConversationEntry({id:detail.conversation.id,workspace:detail.conversation.workspace});setView('chat')
+    })
+  }
+  async function openGoalFromConversation(id:string){const workspace=settings?.workspace;try{const detail=await window.foreman.getGoal(id);if(workspaceRef.current===workspace){setSelectedGoal(detail);setView('goals')}}catch(error){setActionError(error instanceof Error?error.message:String(error))}}
 
   function changeDocument(action: import('./workspace-documents').DocumentAction) {
     if (!settings) return
@@ -137,6 +216,22 @@ export function App() {
   function newTask() {
     if (!settings) return
     changeDocument({ type: 'new' }); setView('workbench'); setShowRepository(false)
+  }
+
+  async function prepareGitHubRepair() {
+    if (!settings) return
+    const workspace = settings.workspace
+    await perform('github-repair-draft', async () => {
+      const [currentRepository, currentDelivery] = await Promise.all([
+        window.foreman.inspectRepository(workspace), window.foreman.readGitHubRepairFeedback ? window.foreman.readGitHubRepairFeedback(workspace) : window.foreman.inspectGitHubDelivery(workspace)
+      ])
+      if (workspaceRef.current !== workspace) return
+      const draft = githubRepairDraft(currentRepository, currentDelivery)
+      if (!draft) throw new Error(currentDelivery.errors?.join(' ') || '当前分支没有可用的失败检查或评审快照，请刷新后重试。')
+      documents.change(workspace, { type: 'new' })
+      documents.change(workspace, { type: 'update', id: documents.get(workspace).activeId, patch: { title: draft.title, objective: draft.objective, workflow: 'standard' } })
+      setRepository(currentRepository); setGithubDelivery(currentDelivery); setShowRepository(false); setView('workbench')
+    })
   }
 
   async function refreshRuns(select?: string, includeEvents = true) {
@@ -151,19 +246,26 @@ export function App() {
   }
 
   useEffect(() => {
-    void Promise.all([window.foreman.getSettings(), window.foreman.probeExecutors(), window.foreman.listRuns()])
-      .then(async ([nextSettings, nextCapabilities, nextRuns]) => {
+    let alive = true
+    void window.foreman.getSettings()
+      .then(async nextSettings => {
+        if (!alive) return
         lastSavedSettingsRef.current = JSON.stringify(nextSettings)
-        setSettings(nextSettings); setCapabilities(nextCapabilities); setRuns(nextRuns)
-        const [environment, repositoryState] = await Promise.all([window.foreman.inspectAgentEnvironment(nextSettings.workspace), window.foreman.inspectRepository(nextSettings.workspace)])
-        setAgentEnvironment(environment); setRepository(repositoryState); void refreshGitHubDelivery(nextSettings.workspace)
-
+        setSettings(nextSettings); setOnboardingOpen(nextSettings.onboarding?.status === 'pending')
+        const [, runResult, repositoryResult] = await Promise.allSettled([refreshAgentEnvironment(nextSettings.workspace,false), window.foreman.listRuns(), window.foreman.inspectRepository(nextSettings.workspace)])
+        if (!alive) return
+        if (runResult.status === 'fulfilled') setRuns(runResult.value)
+        else setActionError('任务记录读取失败，请重新打开应用重试。')
+        if (repositoryResult.status === 'fulfilled') setRepository(repositoryResult.value)
+        else setRepositoryStatusError('项目状态读取失败，请刷新重试。')
+        void refreshGitHubDelivery(nextSettings.workspace)
       })
-      .catch((error) => setActionError(error instanceof Error ? error.message : String(error)))
-    return window.foreman.onRunEvent((event) => {
+      .catch((error) => { if (alive) setActionError(error instanceof Error ? error.message : String(error)) })
+    const unsubscribe = window.foreman.onRunEvent((event) => {
       setEvents((current) => event.runId === selectedIdRef.current ? [...current, event] : current)
       void refreshRuns(undefined, false)
     })
+    return () => { alive = false; environmentRequestRef.current++; unsubscribe() }
   }, [])
 
   useEffect(() => {
@@ -178,6 +280,8 @@ export function App() {
     const sequence = ++settingsSaveSequenceRef.current
     setNotice('正在自动保存…')
     const timer = window.setTimeout(() => {
+      settingsSaveTimerRef.current = undefined
+      if (sequence !== settingsSaveSequenceRef.current) return
       void window.foreman.saveSettings(settings).then(() => {
         if (sequence !== settingsSaveSequenceRef.current) return
         lastSavedSettingsRef.current = serialized
@@ -187,6 +291,7 @@ export function App() {
         if (sequence === settingsSaveSequenceRef.current) setNotice('配置待完善，完成后自动保存')
       })
     }, 650)
+    settingsSaveTimerRef.current = timer
     return () => window.clearTimeout(timer)
   }, [settings])
   useEffect(() => { setDeliveryGuide(null) }, [selectedId])
@@ -209,6 +314,26 @@ export function App() {
 
   useEffect(() => { if (view === 'memory' && settings) void refreshMemories() }, [view, settings?.workspace])
   useEffect(() => {
+    if (!settings?.workspace) return
+    const workspace = settings.workspace
+    let disposed = false, pending = false
+    setRepositoryStatusError('')
+    const refresh = async () => {
+      if (pending) return
+      pending = true
+      try {
+        const next = await window.foreman.inspectRepository(workspace)
+        if (!disposed && workspaceRef.current === workspace) { setRepository(next); setRepositoryStatusError('') }
+      } catch (error) {
+        if (!disposed && workspaceRef.current === workspace) setRepositoryStatusError(error instanceof Error ? error.message : String(error))
+      } finally { pending = false }
+    }
+    const onFocus = () => { void refresh() }
+    const timer = window.setInterval(onFocus, 15_000)
+    window.addEventListener('focus', onFocus)
+    return () => { disposed = true; window.clearInterval(timer); window.removeEventListener('focus', onFocus) }
+  }, [settings?.workspace])
+  useEffect(() => {
     if (view !== 'workbench' || !settings?.workspace) return
     void refreshGitHubDelivery(settings.workspace)
     const timer = window.setInterval(() => void refreshGitHubDelivery(settings.workspace), 30_000)
@@ -218,12 +343,17 @@ export function App() {
     if (view !== 'goals') return
     void refreshGoals(); const timer = window.setInterval(() => void refreshGoals(selectedGoal?.goal.id), 1500)
     return () => window.clearInterval(timer)
-  }, [view, selectedGoal?.goal.id])
+  }, [view, selectedGoal?.goal.id, settings?.workspace])
 
   async function refreshGoals(select?: string) {
-    const rows = await window.foreman.listGoals(); setGoals(rows)
-    const id = select ?? selectedGoal?.goal.id ?? rows[0]?.id
-    setSelectedGoal(id ? await window.foreman.getGoal(id) : null)
+    const workspace=workspaceRef.current
+    const rows = await window.foreman.listGoals()
+    if(workspaceRef.current!==workspace)return
+    const visible=conversationEnabled?rows.filter(goal=>goal.workspace===workspace):rows
+    setGoals(visible)
+    const preferred=select??selectedGoal?.goal.id,id=visible.find(goal=>goal.id===preferred)?.id??visible[0]?.id
+    const detail=id?await window.foreman.getGoal(id):null
+    if(workspaceRef.current===workspace)setSelectedGoal(detail)
   }
   async function createGoal(value: Parameters<typeof window.foreman.createGoal>[0]) {
     return perform('goal-create', async () => { const detail = await window.foreman.createGoal(value); setSelectedGoal(detail); await refreshGoals(detail.goal.id) })
@@ -273,10 +403,16 @@ export function App() {
   }
 
   useEffect(() => {
-    if (selected?.executionWorkspace && (selected.resolution ?? 'open') === 'open' &&
-      ['awaiting_approval', 'awaiting_review_approval', 'completed', 'failed', 'cancelled', 'paused'].includes(selected.status)) {
-      void loadInspection(selected)
-    } else setInspection(null)
+    let cancelled = false
+    setInspection(null)
+    if (selected?.executionWorkspace && (selected.resolution ?? 'open') === 'open') {
+      void window.foreman.inspectRun(selected.id).then((snapshot) => {
+        if (!cancelled) setInspection(snapshot)
+      }).catch((error: unknown) => {
+        if (!cancelled) setActionError(`无法读取变更：${error instanceof Error ? error.message : String(error)}`)
+      })
+    }
+    return () => { cancelled = true }
   }, [selected?.id, selected?.status, selected?.resolution])
 
   async function startRun() {
@@ -285,8 +421,9 @@ export function App() {
     if (!submittedId) return
     const workspace = settings.workspace
     await perform('start', async () => {
+      await persistSettingsForAction()
       const run = await window.foreman.startRun({
-        title: title.trim() || objective.trim().slice(0, 34), objective: objective.trim(), workspace: settings.workspace
+        title: title.trim() || objective.trim().slice(0, 34), objective: objective.trim(), workspace: settings.workspace, workflow: draft.workflow ?? 'standard'
       })
       documents.change(workspace, { type: 'submitted', id: submittedId, draft, runId: run.id })
       await refreshRuns(run.id)
@@ -299,6 +436,7 @@ export function App() {
     if (!submittedId) return
     const workspace = settings.workspace
     await perform('goal-create', async () => {
+      await persistSettingsForAction()
       const detail = await window.foreman.createGoal({
         title: title.trim() || objective.trim().slice(0, 40), objective: objective.trim(), workspace: settings.workspace,
         successCriteria, constraints: [], priority: 50, ...goalBudgetInput(budget)
@@ -318,11 +456,46 @@ export function App() {
     }, false)
   }
 
-  async function refreshAgentEnvironment(workspace = settings?.workspace) {
+  async function refreshAgentEnvironment(workspace = settings?.workspace, waitForNative = true) {
     if (!workspace) return
-    const [environment, nextCapabilities] = await Promise.all([window.foreman.inspectAgentEnvironment(workspace), window.foreman.probeExecutors()])
-    setAgentEnvironment(environment); setCapabilities(nextCapabilities)
+    const request=++environmentRequestRef.current
+    let background=false
+    setEnvironmentScanning(true); setEnvironmentError('')
+    try {
+      const [environment, nextCapabilities] = await Promise.allSettled([window.foreman.inspectAgentEnvironment(workspace), window.foreman.probeExecutors()])
+      if(request!==environmentRequestRef.current)return
+      if (environment.status === 'fulfilled') setAgentEnvironment(environment.value)
+      if (nextCapabilities.status === 'fulfilled') {
+        setCapabilities(nextCapabilities.value)
+        if(window.foreman.discoverConnector){
+          const discover=async()=>{
+            try{
+              const results=await Promise.allSettled(nextCapabilities.value.filter(item=>item.installed&&item.kind!=='custom'&&(!settings||connectorEnabled(settings,item.kind))).map(item=>window.foreman.discoverConnector!(item.kind,workspace)))
+              if(request!==environmentRequestRef.current)return
+              const discovered=results.flatMap(result=>result.status==='fulfilled'?[result.value]:[])
+              const merged=nextCapabilities.value.map(item=>discovered.find(value=>value.kind===item.kind)??item)
+              setCapabilities(merged)
+              setSettings(current=>current&&current.workspace===workspace?mergeNativeCatalog(current,merged):current)
+            }finally{if(request===environmentRequestRef.current)setEnvironmentScanning(false)}
+          }
+          if(waitForNative)await discover()
+          else{background=true;void discover().catch(()=>{if(request===environmentRequestRef.current)setEnvironmentError('原生连接检测未完成，请在连接器中重新检测。')})}
+        }
+      }
+      if (environment.status === 'rejected' || nextCapabilities.status === 'rejected') throw new Error('客户端检测未完成。请检查安装状态，点击“重新检测”重试。')
+    } catch (error) { if(request===environmentRequestRef.current)setEnvironmentError(error instanceof Error ? error.message : '客户端检测失败，请重试。'); throw error }
+    finally { if(!background&&request===environmentRequestRef.current)setEnvironmentScanning(false) }
   }
+
+  const healthRefreshRef=useRef(()=>refreshAgentEnvironment())
+  healthRefreshRef.current=()=>refreshAgentEnvironment()
+  useEffect(()=>{
+    const seconds=settings?.connectorHealthInterval??300
+    if(!settings||!seconds)return
+    let active=false
+    const timer=window.setInterval(()=>{if(active||document.visibilityState==='hidden')return;active=true;void healthRefreshRef.current().catch(()=>{}).finally(()=>{active=false})},Math.max(5,seconds)*1000)
+    return()=>window.clearInterval(timer)
+  },[settings?.workspace,settings?.connectorHealthInterval])
 
   async function handoffToDesktop(kind: ExecutorKind, runId?: string) {
     if (!settings) return
@@ -357,6 +530,18 @@ export function App() {
   async function pauseRun() {
     if (!selected) return
     await perform('pause', async () => { await window.foreman.pauseRun(selected.id); await refreshRuns(selected.id) })
+  }
+
+  async function prepareRunSupplement(instructions: string) {
+    if (!selected) return false
+    const target = selected
+    return perform('supplement', async () => {
+      if (target.status !== 'paused') await window.foreman.pauseRun(target.id)
+      const detail = await window.foreman.getRun(target.id)
+      if (!detail || detail.run.status !== 'paused') throw new Error('任务尚未暂停，请检查当前状态后重试。')
+      await refreshRuns(target.id)
+      setResumeTarget(detail.run); setResumeSupplement(instructions)
+    })
   }
 
   async function resumeRun() {
@@ -526,13 +711,22 @@ export function App() {
     setRepository(repositoryState); setAgentEnvironment(environment); setSettings(nextSettings)
     setGitOperationPlan(null); setDeliveryGuide(null); setInspection(null)
     setGithubDelivery({ available: false, authenticated: false, workflowRuns: [], polledAt: '', message: '正在检查 GitHub 交付状态…' })
-    setShowRepository(false); setView('workbench')
+    setShowRepository(false);setSelectedGoal(null);setView(current=>conversationEnabled?(current==='workbench'?'chat':current):'workbench')
     void refreshGitHubDelivery(workspace)
   }
 
   async function switchWorkspace(path: string) {
     if (busy) return
     await perform('choose', () => activateWorkspace(path))
+  }
+
+  async function selectProjectConversation(workspace:string,id?:string) {
+    if(busy)return
+    await perform('project-conversation',async()=>{
+      if(workspace!==settings?.workspace)await activateWorkspace(workspace)
+      const target=id??(await window.foreman.createConversation(workspace)).conversation.id
+      setConversationEntry({id:target,workspace});setActivity('conversations');setView('chat')
+    })
   }
 
   async function chooseWorkspace() {
@@ -555,7 +749,7 @@ export function App() {
     if (!workspace) return
     await perform('repository', async () => {
       const [repositoryState, delivery] = await Promise.all([window.foreman.inspectRepository(workspace), window.foreman.inspectGitHubDelivery(workspace)])
-      setRepository(repositoryState); setGithubDelivery(delivery)
+      if (workspaceRef.current === workspace) { setRepository(repositoryState); setGithubDelivery(delivery); setRepositoryStatusError('') }
     }, false)
   }
 
@@ -591,6 +785,22 @@ export function App() {
     openSettings('role-workflow-settings')
   }
 
+  async function selectWorkflowPreset(id: string) {
+    if (!settings) return
+    await persistSettingsForAction(applyWorkflowPreset(settings, id))
+  }
+
+  async function persistSettingsForAction(next = settings) {
+    if (!next) throw new Error('配置尚未加载')
+    window.clearTimeout(settingsSaveTimerRef.current)
+    const sequence = ++settingsSaveSequenceRef.current
+    const saved = JSON.stringify(next) === lastSavedSettingsRef.current ? next : await window.foreman.saveSettings(next)
+    if (sequence !== settingsSaveSequenceRef.current) throw new Error('配置已变化，请重试当前操作')
+    lastSavedSettingsRef.current = JSON.stringify(saved)
+    setSettings(saved)
+    setNotice('已自动保存')
+  }
+
   async function perform(name: string, action: () => Promise<void>, showBusy = true) {
     setActionError('')
     if (showBusy) setBusy(name)
@@ -603,72 +813,34 @@ export function App() {
     finally { if (showBusy) setBusy(undefined) }
   }
 
-  return (<>
-    <div className={sidebarCollapsed ? 'app-shell task-workspace-shell sidebar-collapsed' : 'app-shell task-workspace-shell'}>
-      <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-mark"><img src={foremanIcon} alt="" /></div>
-          <div className="brand-copy"><strong>Model Foreman</strong></div>
-        </div>
-        <button className="sidebar-toggle" title={sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'} aria-label={sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'} onClick={() => setSidebarCollapsed(!sidebarCollapsed)}>{sidebarCollapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}</button>
-        <nav className="primary-nav">
-          <button title="工作台" className={view === 'workbench' ? 'active' : ''} onClick={() => setView('workbench')}>
-            <LayoutDashboard size={18} />工作台
-          </button>
-          <button title="运行记录" className={view === 'runs' ? 'active' : ''} onClick={() => setView('runs')}>
-            <History size={18} />运行记录
-          </button>
-          <button title="长期目标" className={view === 'goals' ? 'active' : ''} onClick={() => setView('goals')}>
-            <Target size={18} />长期目标
-          </button>
-          <button title="记忆治理" className={view === 'memory' ? 'active' : ''} onClick={() => setView('memory')}>
-            <Brain size={18} />记忆治理
-          </button>
-        </nav>
-        <div className="sidebar-section">
-          <div className="section-label"><span>项目与任务</span><button title="刷新项目任务" onClick={() => void refreshRuns()}><RefreshCw size={13} /></button></div>
-          <div className="project-run-tree">
-            {sidebarProjects.map((project) => {
-              const collapsed = collapsedProjects.has(project.workspace)
-              return <section className={project.workspace === settings?.workspace ? 'project-run-group active' : 'project-run-group'} key={project.workspace}>
-                <ProjectHeading workspace={project.workspace} count={project.tasks.length} current={project.workspace === settings?.workspace} collapsed={collapsed} disabled={Boolean(busy)} onSelect={() => void switchWorkspace(project.workspace)} onToggle={() => setCollapsedProjects((current) => { const next = new Set(current); if (next.has(project.workspace)) next.delete(project.workspace); else next.add(project.workspace); return next })} />
-                {!collapsed && <div className="run-list">{project.tasks.length === 0 ? <p className="empty-copy">此项目还没有任务</p> : project.tasks.map((run) => (
-                  <button key={run.id} title={run.title} className={selectedId === run.id ? 'run-item selected' : 'run-item'} onContextMenu={(event) => { event.preventDefault(); setRunMenu({ run, x: event.clientX, y: event.clientY }) }} onClick={() => { setView('workbench'); void openRun(run.id) }}>
-                    <span className={`status-dot ${runStatusClass(run)}`} />
-                    <span><b>{run.title}</b><small>{runStatusLabel(run)} · {formatDate(run.updatedAt)}</small></span>
-                  </button>
-                ))}</div>}
-              </section>
-            })}
-          </div>
-          {runs.length > 0 && <button className="all-runs-link" onClick={() => setView('runs')}><History size={13} />查看全部运行<ChevronRight size={13} /></button>}
-        </div>
-      </aside>
-
-      <main className="main-panel">
-        <header className="topbar">
-          <button className="workspace-pill" title={settings?.workspace} aria-label="项目详情与切换" aria-expanded={showRepository} aria-haspopup="dialog" onClick={() => setShowRepository((open) => !open)}><FolderGit2 size={16} /><span>{settings ? workspaceName(settings.workspace) : '载入中…'}</span>{repository.connected && <small className="workspace-branch" title={repository.branch || '未连接分支'} aria-label={`当前分支：${repository.branch || '未连接分支'}`}><GitBranch size={13} /><span>{repository.branch || '未连接分支'}</span></small>}<ChevronDown size={13} /></button>
-          {settings && <div className="topbar-setting-statuses" aria-label="运行策略状态">
-            <button className={settings.verification.enabled ? 'topbar-setting-status enabled' : 'topbar-setting-status disabled'} title={`独立验证门禁：${settings.verification.enabled ? settings.verification.stopOnFailure ? '严格模式' : '已开启' : '已关闭'}`} onClick={() => openSettings('settings-verification')}><ShieldCheck size={13} /><span>门禁 · {settings.verification.enabled ? settings.verification.stopOnFailure ? '严格' : '开启' : '关闭'}</span></button>
-            <button className={`topbar-setting-status ${automaticApprovals === 2 ? 'enabled' : automaticApprovals === 1 ? 'partial' : 'disabled'}`} title={`自动批准：规划者${settings.approvals.planner.autoApprove ? `开启（${Math.round(settings.approvals.planner.minConfidence * 100)}%）` : '关闭'}，审核者${settings.approvals.reviewer.autoApprove ? `开启（${Math.round(settings.approvals.reviewer.minConfidence * 100)}%）` : '关闭'}`} onClick={() => openSettings('settings-approvals')}><Check size={13} /><span>批准 · {automaticApprovals === 2 ? '自动' : automaticApprovals === 1 ? '1/2 自动' : '人工'}</span></button>
-            <button className={settings.memory.enabled ? 'topbar-setting-status memory-enabled' : 'topbar-setting-status disabled'} title={`长期记忆：${settings.memory.enabled ? `${settings.memory.provider === 'local' ? '本地' : '腾讯云'}${settings.memory.requireApproval ? ' · 写入需批准' : ' · 自动写入'}` : '已关闭'}`} onClick={() => openSettings('settings-memory')}><Brain size={13} /><span>记忆 · {settings.memory.enabled ? settings.memory.provider === 'local' ? '本地' : '云端' : '关闭'}</span></button>
-          </div>}
-          <div className="topbar-actions">
-            <button className={view === 'settings' ? 'topbar-tool topbar-settings active' : 'topbar-tool topbar-settings'} aria-label="打开设置" title="设置" onClick={() => setView('settings')}><Settings2 size={18} /></button>
-            <button className="topbar-tool topbar-terminal" aria-label="打开命令行" title={`在终端打开 ${settings?.workspace ?? '当前工作目录'}`} onClick={() => void openTerminal()}><TerminalSquare size={18} /></button>
-            <button className="topbar-new-task" onClick={newTask}><Plus size={15} />新任务</button>
-          </div>
-        </header>
-
-        {!settings ? <div className="loading" role="status">正在载入项目与草稿…</div> : view === 'workbench' ? (
+  const workspacePath=settings?.workspace??''
+  useEffect(()=>{setScopeRunId('');setOutputOpen(false)},[workspacePath])
+  useEffect(()=>{if(view==='chat')setActivity('conversations');else if(view==='files')setActivity('explorer');else if(view==='settings')setActivity('settings');else if(view==='workbench'||view==='runs')setActivity('tasks');else if(view==='scm')setActivity('scm');else if(view==='goals'||view==='memory')setActivity(view)},[view])
+  const openFile=(input:WorkspaceFileRequest)=>{setScopeRunId(input.runId??'');const id=`${input.runId??'source'}:${input.path}`;setFileDocuments(old=>({...old,[input.workspace]:[...(old[input.workspace]??[]).filter(file=>`${file.runId??'source'}:${file.path}`!==id),input].slice(-12)}));setActiveFiles(old=>({...old,[input.workspace]:id}));setView('files')}
+  const activeFile=(fileDocuments[workspacePath]??[]).find(file=>`${file.runId??'source'}:${file.path}`===activeFiles[workspacePath]&&(file.runId??'')===scopeRunId)
+  const pageLabels:Record<string,string>={chat:'主对话',runs:'任务总览',goals:'多阶段目标',memory:'项目知识',settings:'设置',files:'文件',scm:'变更',workbench:'任务工作区'}
+  const editorTabs:EditorTab[]=[
+    ...documents.state.tabs.filter(tab=>tab.kind==='run'||hasDraftContent(tab.draft)||tab.id===documents.state.activeId).map(tab=>({id:tab.id,title:tab.kind==='draft'?tab.draft.title.trim()||'任务草稿':runs.find(run=>run.id===tab.runId)?.title||'任务记录',kind:'task' as const,dirty:tab.kind==='draft'&&hasDraftContent(tab.draft)})),
+    ...(fileDocuments[workspacePath]??[]).map(file=>({id:`file:${file.runId??'source'}:${file.path}`,title:file.path.split('/').at(-1)??file.path,kind:'file' as const}))]
+  const selectEditor=(id:string)=>{if(id.startsWith('file:')){const file=(fileDocuments[workspacePath]??[]).find(file=>`file:${file.runId??'source'}:${file.path}`===id);if(file)setScopeRunId(file.runId??'');setActiveFiles(old=>({...old,[workspacePath]:id.slice(5)}));setView('files')}else if(id.startsWith('run:')||id.startsWith('draft:')){changeDocument({type:'select',id});setView('workbench')}}
+  const closeEditor=(id:string)=>{const wasActive=(view==='workbench'?documents.state.activeId:view==='files'?`file:${activeFiles[workspacePath]}`:view)===id;if(id.startsWith('run:')||id.startsWith('draft:'))changeDocument({type:'close',id});else if(id.startsWith('file:'))setFileDocuments(old=>({...old,[workspacePath]:(old[workspacePath]??[]).filter(file=>`file:${file.runId??'source'}:${file.path}`!==id)}));if(wasActive&&!id.startsWith('file:'))setView('runs')}
+  const activateActivity=(next:WorkspaceActivity)=>{if(next==='explorer'||next==='scm')setScopeRunId(workspaceEntryScope(scopeRunId,view==='workbench',selected,workspacePath));setActivity(next);setSidebarCollapsed(false);if(next==='conversations')setView('chat');else if(next==='tasks')setView('runs');else setView(next==='explorer'?'files':next)}
+  if (settings && onboardingOpen) return <Onboarding settings={settings} capabilities={capabilities} environment={agentEnvironment} scanning={environmentScanning} scanError={environmentError} onRefresh={() => refreshAgentEnvironment()} theme={theme} onTheme={changeTheme} themeSaved={themeSaved} onFinish={async (next, advanced) => {
+    await persistSettingsForAction(next)
+    setOnboardingOpen(false)
+    if (advanced) openSettings('settings-connectors', 'custom')
+    else { setConnectorsOpen(false);setActivity('conversations'); setView(conversationEnabled ? 'chat' : 'workbench') }
+  }}/>
+  const workspacePage = (view === 'files' || view === 'scm') && settings ? <ProjectWorkspace workspace={settings.workspace} branch={repository.branch??''} runs={runs} scopeRunId={scopeRunId} onScope={setScopeRunId} mode={view==='files'?'files':'changes'} onOpenTask={id=>void openRun(id)} activeFile={activeFile} onOpenFile={openFile} tabs={editorTabs} onSelectTab={selectEditor} onCloseTab={closeEditor} repositoryActivity={<RepositoryActivity repository={repository} delivery={githubDelivery} busy={Boolean(busy)} onRefresh={()=>void refreshRepository()} onOpenRemote={url=>void openRepositoryRemote(url)} onRepair={()=>void prepareGitHubRepair()} onOpenRun={id=>void openRun(id)}/>} /> : view === 'workbench' ? (
           <Workbench
             settings={settings} selected={selected} running={Boolean(running)} events={events.filter((event) => event.runId === selectedId)}
-            active={workbenchTab} documents={documents.state} runs={runs} onDocument={changeDocument} onNewTask={newTask} onOpenProjects={() => setShowRepository(true)}
+            active={workbenchTab} documents={documents.state} runs={runs} onDocument={changeDocument} onNewTask={newTask} onOpenProjects={openProjectMenu}
             draft={draft} onDraft={updateDraft} draftSaveError={draftSaveError} recentRuns={runs.filter((run) => run.workspace === settings?.workspace).slice(0, 3)} onSelectRun={(id) => void openRun(id)} capabilities={capabilities}
             inspection={inspection} busy={busy}
             title={title} objective={objective} onTitle={(value) => updateDraft({ title: value })} onObjective={(value) => updateDraft({ objective: value })}
             onStart={() => void startRun()} onStartGoal={(criteria, budget) => void startGoalFromWorkbench(criteria, budget)} onApprove={() => void approvePlan()}
             onCancel={() => void cancelRun()} onPause={() => void pauseRun()} onResume={() => { if (selected) { setResumeTarget(selected); setResumeSupplement('') } }} onUpdateContract={(contract) => void updateContract(contract)} onInspect={() => void loadInspection()}
+            onPrepareSupplement={prepareRunSupplement}
             onMerge={() => void mergeRun()} onDiscard={() => void discardRun()}
             onRetry={() => void retryRun()} onRecover={() => void inspectRecovery()} onDelete={() => void deleteRun()}
             deliveryGuide={deliveryGuide} onDeliveryStep={(action) => void executeDeliveryStep(action)}
@@ -685,83 +857,110 @@ export function App() {
             onRefreshRepository={() => void refreshRepository()} onOpenRemote={(url) => void openRepositoryRemote(url)}
           />
         ) : view === 'runs' ? (
-          <RunHistoryView runs={runs} onOpen={(id) => { setView('workbench'); void openRun(id) }} onRetry={(run) => void retryRun(run)} onRecover={(run) => void inspectRecovery(run)} onDelete={(run) => void deleteRun(run)} />
+          <RunHistoryView key={conversationEnabled?settings?.workspace:undefined} activeWorkspace={conversationEnabled?settings?.workspace:undefined} runs={runs} onNew={newTask} onOpen={(id) => { setView('workbench'); void openRun(id) }} onRetry={(run) => void retryRun(run)} onRecover={(run) => void inspectRecovery(run)} onDelete={(run) => void deleteRun(run)} />
         ) : view === 'goals' && settings ? (
-          <GoalView settings={settings} goals={goals} selected={selectedGoal} busy={busy}
+          <GoalView settings={settings} goals={goals.filter(goal=>goal.workspace===settings.workspace)} selected={selectedGoal} busy={busy}
             onCreate={createGoal} onSelect={(id) => void refreshGoals(id)} onCommand={(command) => void commandGoal(command)}
             onOpenRun={(id) => { setView('workbench'); void openRun(id) }} />
         ) : view === 'memory' && settings ? (
-          <MemoryView entries={memories} runs={runs} activeWorkspace={settings.workspace} stats={memoryStats} health={memoryHealth} busy={busy}
+          <ProjectKnowledge status={memoryFilter} onStatus={setMemoryFilter} entries={memories} runs={runs} workspace={settings.workspace} health={memoryHealth} busy={busy} onOpenRun={id=>void openRun(id)}
             onRefresh={() => void refreshMemories()} onDecide={decideMemory} onCurate={curateMemories}
             onForget={(id) => void forgetMemory(id)} />
         ) : settings ? (
-          <AppSettingsView section={settingsSection} onSectionChange={setSettingsSection} settings={settings} capabilities={capabilities} agentEnvironment={agentEnvironment} onChange={setSettings}
+          <AppSettingsView onPersist={persistSettingsForAction} section={settingsSection} onSectionChange={section=>openSettings(section)} initialConnector={settingsConnector} onStartOnboarding={() => void perform('onboarding-open', async () => { await persistSettingsForAction(); setOnboardingOpen(true) })} settings={settings} capabilities={capabilities} agentEnvironment={agentEnvironment} onChange={setSettings}
             onRefreshEnvironment={() => refreshAgentEnvironment()}
             onDesktop={(kind) => void handoffToDesktop(kind)} onProbeMemory={() => void probeMemorySettings()}
             onSetupTencentDb={() => void setupTencentDbMemory()} tencentDbSetupResult={tencentDbSetupResult}
             memoryHealth={memoryHealth} notice={notice} busy={busy} />
-        ) : <div className="loading">正在载入配置…</div>}
+        ) : <div className="loading">正在载入配置…</div>
+
+  return (<>
+    {settings&&connectorsOpen&&<ConnectorPage error={actionError} workspace={settings.workspace} dirty={connectorRuntimeDirty} onClose={closeConnectors} onImported={importedHistory} onOpenConversation={item=>{setConnectorsOpen(false);void selectProjectConversation(item.workspace,item.id)}}><WorkflowView settings={settings} capabilities={capabilities} agentEnvironment={agentEnvironment} onChange={setSettings} onDesktop={kind=>void handoffToDesktop(kind)} notice={notice} onRefreshEnvironment={()=>refreshAgentEnvironment()} section="settings-connectors" initialConnector={settingsConnector} onPersist={persistSettingsForAction} onConnectorDirty={setConnectorRuntimeDirty} onSectionChange={section=>openSettings(section)} onStartOnboarding={()=>void perform('onboarding-open',async()=>{await persistSettingsForAction();setOnboardingOpen(true)})}/></ConnectorPage>}
+    <div hidden={connectorsOpen} inert={connectorsOpen?true:undefined} className={`${sidebarCollapsed ? 'app-shell task-workspace-shell command-workspace-shell sidebar-collapsed' : 'app-shell task-workspace-shell command-workspace-shell'}${conversationEnabled ? ' conversation-mode unified-conversation-shell ide-workspace-shell conversation-workspace-shell' : ''}`}>
+      {!conversationEnabled&&<aside className="app-navigation-rail" aria-label="应用导航">
+        <div className="rail-window-controls-space" aria-hidden="true" />
+        <nav className="primary-nav rail-nav" aria-label="活动栏">
+          {conversationEnabled&&<button title="资源管理器" aria-label="资源管理器" className={activity==='explorer'?'active':''} onClick={()=>activateActivity('explorer')}><FolderOpen size={22}/></button>}
+          <button title="主对话" aria-label="主对话" className={conversationEnabled?activity==='conversations'?'active':'':view==='workbench'?'active':''} onClick={()=>conversationEnabled?activateActivity('conversations'):setView('workbench')}><ForemanCat size={22}/></button>
+          <button title="任务" aria-label="任务" className={activity==='tasks'?'active':''} onClick={()=>activateActivity('tasks')}><LayoutDashboard size={22}/></button>
+          {conversationEnabled&&<button title="源代码管理" aria-label="源代码管理" className={activity==='scm'?'active':''} onClick={()=>activateActivity('scm')}><GitBranch size={22}/></button>}
+          <button title="长期目标" aria-label="长期目标" className={activity==='goals'?'active':''} onClick={()=>activateActivity('goals')}><Target size={22}/></button>
+          <button title="记忆治理" aria-label="记忆治理" className={activity==='memory'?'active':''} onClick={()=>activateActivity('memory')}><Brain size={22}/></button>
+        </nav>
+        <div className="rail-bottom"><ThemeSwitcher theme={theme} onChange={changeTheme} saved={themeSaved} /><button className={(conversationEnabled?activity==='settings':view==='settings') ? 'rail-settings active' : 'rail-settings'} title="设置" aria-label="设置" onClick={() => activateActivity('settings')}><Settings2 size={22} /></button></div>
+      </aside>}
+      {!conversationEnabled && <TaskCommandSidebar runs={runs} workspace={settings?.workspace ?? ''} branch={selected?.branch || repository.branch} selectedId={selectedId} query={sidebarQuery} busy={Boolean(busy)} onQuery={setSidebarQuery} onProjects={openProjectMenu} onNew={newTask} onSelect={(id) => { setView('workbench'); void openRun(id) }} onMenu={(run, event) => { event.preventDefault(); setRunMenu({ run, x: event.clientX, y: event.clientY }) }} />}
+
+      <main className="main-panel">
+        <header className="topbar"><span className="ide-window-title">Model Foreman <small>多模型协作工作区</small></span>
+          <button className="topbar-tool sidebar-toggle" title={sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'} aria-label={sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'} aria-expanded={!sidebarCollapsed} onClick={() => setSidebarCollapsed(!sidebarCollapsed)}>{sidebarCollapsed ? <PanelLeftOpen size={19} /> : <PanelLeftClose size={19} />}</button>
+          {!conversationEnabled && view === 'workbench' && <span className="breadcrumb-divider" aria-hidden="true" />}
+          {!conversationEnabled && view === 'workbench' && settings && (<WorkspaceTabs tabs={documents.state.tabs.map((tab) => ({ id: tab.id, kind: tab.kind, title: tab.kind === 'draft' ? tab.draft.title.trim() || '新任务' : runs.find((run) => run.id === tab.runId)?.title || '任务记录', hasDraft: tab.kind === 'draft' && hasDraftContent(tab.draft) }))} activeId={documents.state.activeId} closedDrafts={documents.state.closedDrafts.map((tab) => ({ id: tab.id, title: tab.draft.title.trim() || tab.draft.objective.trim().slice(0, 36) || '新任务' }))} onSelect={(id) => changeDocument({ type: 'select', id })} onClose={(id) => changeDocument({ type: 'close', id })} onRestore={(id) => changeDocument({ type: 'restore', id })} onNew={newTask} />)}
+          {!conversationEnabled && settings && <div className="topbar-setting-statuses" aria-label="运行策略状态">
+            <button className={settings.verification.enabled ? 'topbar-setting-status enabled' : 'topbar-setting-status disabled'} title={`独立验证门禁：${settings.verification.enabled ? settings.verification.stopOnFailure ? '严格模式' : '已开启' : '已关闭'}`} onClick={() => openSettings('settings-verification')}><ShieldCheck size={13} /><span>门禁 · {settings.verification.enabled ? settings.verification.stopOnFailure ? '严格' : '开启' : '关闭'}</span></button>
+            <button className={`topbar-setting-status ${automaticApprovals === 2 ? 'enabled' : automaticApprovals === 1 ? 'partial' : 'disabled'}`} title={`自动批准：规划者${settings.approvals.planner.autoApprove ? `开启（${Math.round(settings.approvals.planner.minConfidence * 100)}%）` : '关闭'}，审核者${settings.approvals.reviewer.autoApprove ? `开启（${Math.round(settings.approvals.reviewer.minConfidence * 100)}%）` : '关闭'}`} onClick={() => openSettings('settings-approvals')}><Check size={13} /><span>批准 · {automaticApprovals === 2 ? '自动' : automaticApprovals === 1 ? '1/2 自动' : '人工'}</span></button>
+            <button className={settings.memory.enabled ? 'topbar-setting-status memory-enabled' : 'topbar-setting-status disabled'} title={`长期记忆：${settings.memory.enabled ? `${settings.memory.provider === 'local' ? '本地' : '腾讯云'}${settings.memory.requireApproval ? ' · 写入需批准' : ' · 自动写入'}` : '已关闭'}`} onClick={() => openSettings('settings-memory')}><Brain size={13} /><span>记忆 · {settings.memory.enabled ? settings.memory.provider === 'local' ? '本地' : '云端' : '关闭'}</span></button>
+          </div>}
+          <div className="topbar-actions">
+            {view==='workbench'&&selected&&window.foreman.continueRunConversation&&<button className="quiet-button" disabled={Boolean(busy)||Boolean(running)} onClick={()=>void continueInConversation(selected)}><ForemanCat size={16}/>在主对话接续</button>}
+            {view !== 'chat' && typeof window.foreman.listConversations === 'function' && <button className="quiet-button" onClick={() => setView('chat')}><ForemanCat size={16} />返回主对话</button>}
+            {!conversationEnabled && view !== 'chat' && <button className="topbar-new-task" aria-label="新建任务页签" title={documents.state.tabs.length >= MAX_WORKSPACE_TABS ? tabLimitMessage : '新建任务'} disabled={!settings || documents.state.tabs.length >= MAX_WORKSPACE_TABS} onClick={newTask}><Plus size={16} /><span>新任务</span></button>}
+          </div>
+        </header>
+
+        {!settings ? <div className="loading" role="status">正在载入项目与草稿…</div> : conversationEnabled ? (
+          <ConversationWorkbench key={settings.workspace} historyRevision={historyRevision} settings={settings} projects={sidebarProjects} repository={repository} projectRuns={runs} selectedRunId={selectedId} workspaceBusy={Boolean(busy)} goals={goals} selectedGoalId={selectedGoal?.goal.id} memories={memories} memoryFilter={memoryFilter} onMemoryFilter={setMemoryFilter} onActivity={activateActivity} sidebarFooter={<><button className="workspace-connectors-entry workspace-settings-entry" aria-label="连接器管理" aria-current={activity==='settings'&&settingsSection==='settings-connectors'?'page':undefined} title="连接器 · 账号、模型与客户端更新" onClick={()=>openSettings('settings-connectors')}><Plug size={17}/><span>连接器</span></button><button className="workspace-settings-entry" aria-label="设置" aria-current={activity==='settings'?'page':undefined} onClick={()=>activateActivity('settings')}><Settings2 size={15}/>设置</button><ThemeSwitcher theme={theme} onChange={changeTheme} saved={themeSaved}/></>} activity={activity} scopeRunId={scopeRunId} onScope={setScopeRunId} onOpenFile={openFile} onNavigate={setView} editorBar={view==='workbench'?<EditorTabs tabs={editorTabs.filter(tab=>tab.kind==='task')} active={documents.state.activeId} onSelect={selectEditor} onClose={closeEditor}/>:null} outputPanel={<WorkspaceOutput open={outputOpen} onClose={()=>setOutputOpen(false)} run={selected??undefined} events={events.filter(event=>event.runId===selectedId)}/>} onProject={path=>void perform('choose',async()=>{if(path!==settings.workspace)await activateWorkspace(path);setActivity('conversations');setView('chat')})} onProjectConversation={(path,id)=>void selectProjectConversation(path,id)} onProjects={openProjectMenu} onBranches={openBranches} onBeforeSend={() => persistSettingsForAction()} onSelectWorkflow={selectWorkflowPreset} onConfigureWorkflow={openWorkflowSettings} active={view==='chat'} auxiliaryLabel={pageLabels[view]} onEnterChat={()=>{setActivity('conversations');setView('chat')}} onRequestedHandled={()=>setConversationEntry(null)} requestedId={conversationEntry?.workspace===settings.workspace?conversationEntry.id:undefined} onOpenRun={id => { void openRun(id) }} onOpenGoal={id=>void openGoalFromConversation(id)} onLegacy={newTask}>
+
+            {workspacePage}
+          </ConversationWorkbench>
+        ) : workspacePage}
         {actionError && <div className="error-toast"><span>{actionError}</span><button onClick={() => setActionError('')}><X size={15} /></button></div>}
       </main>
-      {settings && <dialog ref={projectPickerRef} className="project-picker" aria-label="项目详情与切换" onCancel={(event) => { event.preventDefault(); if (!busy) setShowRepository(false) }} onClick={(event) => { if (event.target === event.currentTarget && !busy) setShowRepository(false) }}>
-        <header><span><FolderGit2 size={18} /><b>项目详情与切换</b></span><button autoFocus className="quiet-button" disabled={Boolean(busy)} onClick={() => setShowRepository(false)} aria-label="关闭项目选择"><X size={17} /></button></header>
-        <div className="project-picker-content"><nav className="project-picker-list" aria-label="最近项目"><b>最近项目</b>{sidebarProjects.map((project) => <button key={project.workspace} title={project.workspace} aria-current={project.workspace === settings.workspace ? 'true' : undefined} disabled={Boolean(busy)} onClick={() => void switchWorkspace(project.workspace)}><FolderGit2 size={15} /><span><b>{workspaceName(project.workspace)}</b><small>{project.workspace}</small></span>{project.workspace === settings.workspace && <Check size={14} />}</button>)}</nav>
-        <RepositoryControl repository={repository} githubDelivery={githubDelivery} busy={busy} expanded onChoose={() => void chooseWorkspace()} onCloneGitHub={(url) => void cloneGitHubRepository(url)} onRefreshRepository={() => void refreshRepository()} onOpenRemote={(url) => void openRepositoryRemote(url)} />
-        </div>
-      </dialog>}
+      <AppStatusBar settings={settings} repository={repository} github={githubDelivery} capabilities={capabilities}
+        runningCount={runs.filter(run => run.workspace===settings?.workspace&&['queued', 'planning', 'implementing', 'verifying', 'reviewing'].includes(run.status)).length}
+        selectedRun={selected?.workspace===settings?.workspace?selected:undefined} unresolvedCount={runs.filter(run=>run.workspace===settings?.workspace&&(run.resolution??'open')==='open'&&run.status!=='cancelled').length} outputOpen={outputOpen} onOutput={()=>setOutputOpen(value=>!value)} onBranches={()=>openBranches()} onGitHub={()=>activateActivity('scm')}
+        repositoryError={repositoryStatusError} busy={busy} onProject={openProjectMenu} onConnectors={() => openSettings('settings-connectors')}
+        onRuns={() => setView('runs')} onRefresh={() => void refreshRepository()} onTerminal={() => void openTerminal()} />
+      {settings && showBranches && <BranchPicker key={settings.workspace} initialQuery={branchFilter} workspace={settings.workspace} blockedReason={branchSwitchWorkBlocker(settings.workspace, runs, goals)} onClose={() => setShowBranches(false)} onRepository={next => { setRepository(next); if (next.branch !== repository.branch) { setGitOperationPlan(null); setDeliveryGuide(null); void refreshGitHubDelivery(next.workspace) } }} />}
+      {settings&&showRepository&&<ProjectSwitcher workspace={settings.workspace} projects={sidebarProjects} anchor={projectAnchor} busy={Boolean(busy)} error={actionError} onClose={()=>setShowRepository(false)} onSelect={path=>{if(path===settings.workspace)setShowRepository(false);else void switchWorkspace(path)}} onOpen={()=>void chooseWorkspace()} onClone={url=>void cloneGitHubRepository(url)}/>}
       {runMenu && <div ref={runMenuRef} className="run-context-menu" role="menu" aria-label={`${runMenu.run.title}任务操作`} style={{ left: Math.min(runMenu.x, window.innerWidth - 220), top: Math.min(runMenu.y, window.innerHeight - 210) }}><b title={runMenu.run.title}>{runMenu.run.title}</b><button onClick={() => { setView('workbench'); void openRun(runMenu.run.id); setRunMenu(null) }}><FolderOpen size={14} />打开任务</button>{['queued', 'planning', 'implementing', 'verifying', 'reviewing'].includes(runMenu.run.status) && <button onClick={() => { void window.foreman.commandRun(runMenu.run.id, { type: 'pause' }).then(() => refreshRuns(runMenu.run.id)); setRunMenu(null) }}><Pause size={14} />中止并保留检查点</button>}{runMenu.run.status === 'paused' && <button onClick={() => { setResumeTarget(runMenu.run); setResumeSupplement(''); setRunMenu(null) }}><RotateCcw size={14} />补充内容并恢复</button>}{!['queued', 'planning', 'implementing', 'verifying', 'reviewing'].includes(runMenu.run.status) && <button className="danger" onClick={() => { void deleteRun(runMenu.run); setRunMenu(null) }}><Trash2 size={14} />删除任务</button>}</div>}
-      {resumeTarget && <div className="approval-scrim"><section className="resume-panel" role="dialog" aria-modal="true" aria-label="补充内容并恢复任务"><header><span><RotateCcw size={18} /><span><small>RESUME FROM CHECKPOINT · 从检查点恢复</small><b>补充内容后继续原任务</b></span></span></header><div className="resume-context"><label><span>原任务描述</span><p>{resumeTarget.objective}</p></label>{resumeTarget.additionalInstructions && <label><span>此前补充内容</span><p>{resumeTarget.additionalInstructions}</p></label>}<label><span>本次新增内容（可留空）</span><textarea autoFocus value={resumeSupplement} onChange={(event) => setResumeSupplement(event.target.value)} placeholder="例如：保持现有接口不变，并优先修复登录状态恢复。新增内容会追加到原任务上下文，不会覆盖之前的要求。" /></label></div><footer><button className="quiet-button" onClick={() => { setResumeTarget(null); setResumeSupplement('') }}>取消</button><button className="primary" disabled={Boolean(busy)} onClick={() => void resumeRun()}><Play size={14} />从上个检查点继续</button></footer></section></div>}
+      {resumeTarget && <div className="approval-scrim"><section className="resume-panel" role="dialog" aria-modal="true" aria-label="补充内容并恢复任务"><header><span><RotateCcw size={18} /><span><small>RESUME FROM CHECKPOINT · 从检查点恢复</small><b>补充内容后继续原任务</b></span></span></header><div className="resume-context"><label><span>原任务描述</span><p>{resumeTarget.objective}</p></label>{resumeTarget.additionalInstructions && <label><span>此前补充内容</span><p>{resumeTarget.additionalInstructions}</p></label>}<label><span>本次新增内容（可留空）</span><textarea autoFocus value={resumeSupplement} onChange={(event) => setResumeSupplement(event.target.value)} placeholder="例如：保持现有接口不变，并优先修复登录状态恢复。新增内容会追加到原任务上下文；待批准计划会重新规划；实现后的新要求会保留文件并重新实现、验证和审核。留空会回到原检查点或批准点。" /></label></div><footer><button className="quiet-button" onClick={() => { setResumeTarget(null); setResumeSupplement('') }}>取消</button><button className="primary" disabled={Boolean(busy)} onClick={() => void resumeRun()}><Play size={14} />{resumeSupplement.trim() ? "应用补充并继续" : "从上个检查点继续"}</button></footer></section></div>}
       {recovery && <RunRecoveryDialog run={recovery.run} plan={recovery.plan} busy={Boolean(busy)} error={actionError} onClose={() => setRecovery(null)} onRefresh={() => void inspectRecovery(recovery.run)} onRecover={() => void recoverRun()} onRetry={() => { const target = recovery.run; setRecovery(null); void retryRun(target) }} />}
     </div>
   </>)
 }
 
-function RunHistoryView({ runs, onOpen, onRetry, onRecover, onDelete }: {
-  runs: RunSummary[]
-  onOpen: (id: string) => void
-  onRetry: (run: RunSummary) => void
-  onRecover: (run: RunSummary) => void
-  onDelete: (run: RunSummary) => void
+function RunHistoryView({ runs, activeWorkspace, onNew, onOpen, onRetry, onRecover, onDelete }: {
+  runs:RunSummary[];activeWorkspace?:string;onNew:()=>void;onOpen:(id:string)=>void
+  onRetry:(run:RunSummary)=>void;onRecover:(run:RunSummary)=>void;onDelete:(run:RunSummary)=>void
 }) {
-  const [projectFilter, setProjectFilter] = useState('all')
-  const [statusFilter, setStatusFilter] = useState<RunFilter>('all')
-  const [query, setQuery] = useState('')
-  const projects = [...new Set(runs.map((run) => run.workspace))]
-  const visibleRuns = filterRuns(runs, { project: projectFilter, status: statusFilter, query })
-  const filtered = projectFilter !== 'all' || statusFilter !== 'all' || Boolean(query.trim())
-  const clearFilters = () => { setProjectFilter('all'); setStatusFilter('all'); setQuery('') }
-  const totals = visibleRuns.reduce((sum, run) => {
-    const metrics = run.stageMetrics ?? []
-    return {
-      duration: sum.duration + metrics.reduce((value, metric) => value + metric.durationMs, 0),
-      tokens: sum.tokens + metrics.reduce((value, metric) => value + metric.inputTokens + metric.outputTokens, 0),
-      cost: sum.cost + metrics.reduce((value, metric) => value + metric.costUsd, 0)
-    }
-  }, { duration: 0, tokens: 0, cost: 0 })
-  return <div className="page run-history-page">
-    <div className="page-command-bar history-project-bar"><div><span className="page-command-icon"><FolderGit2 size={17} /></span><span><b>运行记录</b><small>查找任务、跟踪交付与资源消耗</small></span></div><span className="history-result-count" role="status">显示 {visibleRuns.length} / {runs.length} 个任务</span></div>
-    <div className="history-filters" role="search" aria-label="筛选运行记录">
-      <label className="history-search"><Search size={16} /><input type="search" aria-label="搜索任务" placeholder="搜索标题、描述、项目或分支" value={query} onChange={(event) => setQuery(event.target.value)} />{query && <button aria-label="清空搜索" onClick={() => setQuery('')}><X size={14} /></button>}</label>
-      <label className="run-project-filter"><span>项目</span><select value={projectFilter} onChange={(event) => setProjectFilter(event.target.value)}><option value="all">全部项目（{projects.length}）</option>{projects.map((workspace) => <option value={workspace} key={workspace}>{workspaceName(workspace)}</option>)}</select></label>
-      <label className="run-status-filter"><span>状态</span><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as RunFilter)}>{runFilters.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-      {filtered && <button className="quiet-button history-filter-reset" onClick={clearFilters}>重置筛选</button>}
+  const [projectFilter,setProjectFilter]=useState(activeWorkspace||'all')
+  const [statusFilter,setStatusFilter]=useState<RunFilter>('all')
+  const [query,setQuery]=useState('')
+  const projects=[...new Set([...(activeWorkspace?[activeWorkspace]:[]),...runs.map(run=>run.workspace)])]
+  const scopedRuns=runs.filter(run=>projectFilter==='all'||run.workspace===projectFilter)
+  const attention=scopedRuns.filter(run=>['approval','failed','paused','delivery'].includes(runCategory(run)))
+  const visibleRuns=filterRuns(runs,{project:projectFilter,status:statusFilter,query}).sort((a,b)=>{
+    const rank=(run:RunSummary)=>({approval:0,failed:1,paused:2,delivery:3,running:4,delivered:5,discarded:6,cancelled:7})[runCategory(run)]
+    return rank(a)-rank(b)||b.updatedAt.localeCompare(a.updatedAt)
+  })
+  const filtered=statusFilter!=='all'||Boolean(query.trim())
+  const clearFilters=()=>{setProjectFilter(activeWorkspace||'all');setStatusFilter('all');setQuery('')}
+  const totals=scopedRuns.reduce((sum,run)=>{for(const metric of run.stageMetrics??[]){sum.duration+=metric.durationMs;sum.tokens+=metric.inputTokens+metric.outputTokens;sum.cost+=metric.costUsd}return sum},{duration:0,tokens:0,cost:0})
+  return <div className="page run-history-page workspace-page">
+    <header className="page-command-bar"><div><span><small>{projectFilter==='all'?'跨项目任务':`${workspaceName(projectFilter)} / 任务`}</small><h1>任务</h1><p>处理批准、跟进执行，并检查交付成果。</p></span></div><button className="primary" onClick={onNew}><Plus size={16}/>新建任务</button></header>
+    <div className="workspace-page-content">
+      <section className="task-inbox-summary" aria-label="任务处理摘要"><div><span className="inbox-count">{attention.length}</span><span><h2>{attention.length?'项任务需要你处理':'当前没有待处理任务'}</h2><p>{attention.length?'检查待批准的计划、恢复暂停的任务，或确认交付。':'执行中的任务会持续更新，完成后在这里检查结果。'}</p></span></div><div className="task-summary-states"><span>执行中 <b>{scopedRuns.filter(run=>runCategory(run)==='running').length}</b></span><span>待交付 <b>{scopedRuns.filter(run=>runCategory(run)==='delivery').length}</b></span></div></section>
+      <div className="history-filters" role="search" aria-label="筛选任务"><label className="history-search"><Search size={16}/><input type="search" aria-label="搜索任务" placeholder="搜索任务标题或描述…" value={query} onChange={event=>setQuery(event.target.value)}/>{query&&<button aria-label="清空搜索" onClick={()=>setQuery('')}><X size={14}/></button>}</label><label className="run-status-filter"><span>状态</span><select value={statusFilter} onChange={event=>setStatusFilter(event.target.value as RunFilter)}>{runFilters.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>{filtered&&<button className="quiet-button" onClick={clearFilters}>清除筛选</button>}</div>
+      <div className="task-list-scope"><span role="status">{projectFilter==='all'?'全部项目':workspaceName(projectFilter)} · {visibleRuns.length} 个任务</span>{activeWorkspace&&<button className="quiet-button" onClick={()=>{setProjectFilter(projectFilter===activeWorkspace?'all':activeWorkspace);setStatusFilter('all')}}>{projectFilter===activeWorkspace?'跨项目查看':'返回当前项目'}</button>}</div>
+      {projectFilter==='all'&&<label className="cross-project-filter"><span>跨项目范围</span><select aria-label="跨项目范围" value={projectFilter} onChange={event=>setProjectFilter(event.target.value)}><option value="all">全部项目</option>{projects.map(path=><option key={path} value={path}>{workspaceName(path)}</option>)}</select></label>}
+      <section className="run-history-list" aria-label="任务记录">{!visibleRuns.length?<div className="memory-empty"><History size={28}/><b>{scopedRuns.length?'没有匹配的任务':'还没有任务'}</b><span>{scopedRuns.length?'调整关键词或任务状态后重试。':'在主对话描述目标，或创建一个任务草稿。'}</span>{filtered&&<button className="quiet-button" onClick={clearFilters}>清除筛选</button>}</div>:visibleRuns.map(run=><article className="run-history-row" key={run.id}>
+        <button className="run-history-open" onClick={()=>onOpen(run.id)}><span className="history-run-title"><i className={`status-dot ${runStatusClass(run)}`}/><span><b>{run.title}</b><small><em className={`history-status ${runStatusClass(run)}`}>{runStatusLabel(run)}</em> · {workspaceName(run.workspace)}{run.branch?` · ${run.branch}`:''}</small></span></span></button>
+        <time className="task-row-updated" dateTime={run.updatedAt}>{formatDate(run.updatedAt)}</time>
+        <div className="run-history-actions"><button className={['approval','delivery','failed','paused'].includes(runCategory(run))?'primary':'quiet-button'} aria-label={`${taskNextAction(run)} ${run.title}`} onClick={()=>run.status==='failed'?onRecover(run):onOpen(run.id)}>{taskNextAction(run)}<ChevronRight size={14}/></button>{!['queued','planning','implementing','verifying','reviewing'].includes(run.status)&&<ActionMenu className="task-row-menu" label={`更多任务操作 ${run.title}`}>{run.status==='failed'&&<button className="quiet-button" onClick={()=>onRetry(run)}><RotateCcw size={14}/>重新创建任务</button>}<button className="danger-button" onClick={()=>onDelete(run)}><Trash2 size={14}/>删除任务</button></ActionMenu>}</div>
+      </article>)}</section>
+      <details className="task-usage-summary"><summary>用量与耗时</summary><div><span>累计耗时 <b>{formatDuration(totals.duration)}</b></span><span>已报告 Token <b>{formatTokenCount(totals.tokens)}</b></span><span>已报告费用 <b>${totals.cost.toFixed(3)}</b></span></div></details>
     </div>
-    <div className="history-metrics"><div><b>{visibleRuns.length}</b><span>当前范围</span></div><div><b>{visibleRuns.filter((run) => runCategory(run) === 'delivery').length}</b><span>待交付</span></div><div><b>{visibleRuns.filter((run) => runCategory(run) === 'delivered').length}</b><span>已交付</span></div><div><b>{formatDuration(totals.duration)}</b><span>累计耗时</span></div><div><b>{formatTokenCount(totals.tokens)}</b><span>总 Token</span></div><div><b>${totals.cost.toFixed(3)}</b><span>已报告费用</span></div></div>
-    <section className="run-history-list">
-      <div className="run-history-head"><span>任务与状态</span><span>更新时间</span><span>耗时</span><span>Token</span><span>费用</span><span>操作</span></div>
-      {visibleRuns.length === 0 ? <div className="memory-empty"><History size={28} /><b>{runs.length ? '没有匹配的任务' : '还没有运行记录'}</b><span>{runs.length ? '试试其他关键词或调整项目、状态筛选。' : '从工作台发起任务后，完整档案会保存在这里。'}</span>{filtered && <button className="quiet-button" onClick={clearFilters}>清除筛选</button>}</div> : visibleRuns.map((run) => {
-        const metrics = run.stageMetrics ?? []
-        const duration = metrics.reduce((sum, metric) => sum + metric.durationMs, 0)
-        const tokens = metrics.reduce((sum, metric) => sum + metric.inputTokens + metric.outputTokens, 0)
-        const cost = metrics.reduce((sum, metric) => sum + metric.costUsd, 0)
-        const active = ['queued', 'planning', 'implementing', 'verifying', 'reviewing'].includes(run.status)
-        return <article className="run-history-row" key={run.id}>
-          <button className="run-history-open" title={`打开 ${run.title}`} onClick={() => onOpen(run.id)}><span className="history-run-title"><i className={`status-dot ${runStatusClass(run)}`} /><span><b>{run.title}</b><small>{workspaceName(run.workspace)} · <em className={`history-status ${runStatusClass(run)}`}>{runStatusLabel(run)}</em>{run.branch ? ` · ${run.branch}` : ''}</small></span></span></button>
-          <time>{new Date(run.updatedAt).toLocaleString('zh-CN')}</time><b>{formatDuration(duration)}</b><b>{formatTokenCount(tokens)}</b><b>${cost.toFixed(3)}</b>
-          <span className="run-history-actions">{run.status === 'failed' ? <><button className="history-recover" title="从失败处继续" aria-label={`从失败处继续 ${run.title}`} onClick={() => onRecover(run)}><Play size={14} /><span>继续</span></button><button title="重新创建任务" aria-label={`重新创建任务 ${run.title}`} onClick={() => onRetry(run)}><RotateCcw size={14} /></button></> : <button title="打开详情" aria-label={`打开任务 ${run.title}`} onClick={() => onOpen(run.id)}><ChevronRight size={15} /></button>}{!active && <button className="danger" title="删除任务" aria-label={`删除任务 ${run.title}`} onClick={() => onDelete(run)}><Trash2 size={14} /></button>}</span>
-        </article>
-      })}
-    </section>
   </div>
 }
 
@@ -775,6 +974,9 @@ function GoalView({ settings, goals, selected, busy, onCreate, onSelect, onComma
   const createButtonRef = useRef<HTMLButtonElement>(null)
   const [creating, setCreating] = useState(false)
   const goal = selected?.goal
+  const reading = useReadingPane(goal?.id)
+  useEffect(() => { reading.showList() }, [settings.workspace])
+  const waitingTask=selected?.tasks.find(task=>task.status==='waiting_approval'&&task.runId)
   useEffect(() => { if (creating) goalTitleRef.current?.focus() }, [creating])
   const missing = !objective.trim() ? '请填写最终目标' : !lines(criteria).length ? '请至少填写一项成功标准' : goalBudgetError(budget)
   const submit=async ()=>{ const successCriteria=lines(criteria); if(missing)return;
@@ -782,10 +984,11 @@ function GoalView({ settings, goals, selected, busy, onCreate, onSelect, onComma
     if (created) { setTitle('');setObjective('');setCriteria('');setConstraints('');setCreating(false);createButtonRef.current?.focus() }
   }
 
-  return <div className="page goal-page">
-    <div className="page-command-bar"><div><span className="page-command-icon"><Target size={17}/></span><span><b>长期目标</b><small>创建、跟踪并恢复持续交付目标</small></span></div><button className={creating ? 'quiet-button' : 'primary'} ref={createButtonRef} onClick={() => { setCreating(!creating); if (creating) createButtonRef.current?.focus() }}>{creating ? <><X size={14}/>取消创建</> : <><Target size={15}/>新建目标</>}</button></div>
+  return <div className={`page goal-page workspace-page${creating ? '' : ' split-workspace-page'}`}>
+    <div className="page-command-bar"><div><span className="page-command-icon"><Target size={17}/></span><span><small>{workspaceName(settings.workspace)} / 任务</small><h1>多阶段目标</h1><p>用可验收的阶段推进持续工作。</p></span></div><button className={creating ? 'quiet-button' : 'primary'} ref={createButtonRef} onClick={() => { setCreating(!creating); if (creating) createButtonRef.current?.focus() }}>{creating ? <><X size={14}/>取消创建</> : <><Target size={15}/>新建目标</>}</button></div>
+    <div className="workspace-page-content">
     {creating && <section className="goal-composer">
-      <p className="form-hint">适合分阶段交付、需要多次验证的工作。完成一次改动时，使用工作台的普通任务即可。</p>
+      <p className="form-hint">适合分阶段交付、需要多次验证的工作。完成一次改动时，在主对话描述目标或创建普通任务即可。</p>
       <div className="goal-fields">
         <div><label><span>目标标题（可选）</span><input ref={goalTitleRef} maxLength={160} value={title} onChange={(event)=>setTitle(event.target.value)} placeholder="例如：完成认证系统升级" /></label><label><span>最终目标（必填）</span><textarea required maxLength={20000} value={objective} onChange={(event)=>setObjective(event.target.value)} placeholder="例如：支持邮箱登录、刷新和注销，同时保持现有接口兼容。" /></label></div>
         <div><label><span>成功标准（必填，每行一项）</span><textarea required value={criteria} onChange={(event)=>setCriteria(event.target.value)} placeholder={'例如：登录、刷新与注销测试全部通过\n刷新令牌重放会被拒绝'} /></label><label><span>约束（可选，每行一项）</span><textarea value={constraints} onChange={(event)=>setConstraints(event.target.value)} placeholder="例如：不修改现有公开接口；不引入付费依赖。" /></label></div>
@@ -793,12 +996,15 @@ function GoalView({ settings, goals, selected, busy, onCreate, onSelect, onComma
       <GoalBudgetFields value={budget} onChange={setBudget} />
       <div className="goal-controls"><span className="form-hint" id="goal-start-hint" role="status">{busy ? '正在创建，请稍候…' : missing || '目标和成功标准已填写，启动前请核对上述预算。'}</span><button className="primary" aria-describedby="goal-start-hint" disabled={Boolean(busy)||Boolean(missing)} onClick={() => void submit()}><Target size={15}/>启动长期目标</button></div>
     </section>}
-    {(!creating || goals.length > 0) && <div className={goals.length ? 'goal-layout' : 'goal-layout empty'}><aside className="goal-list">{goals.map((item)=><button className={item.id===goal?.id?'selected':''} key={item.id} onClick={()=>onSelect(item.id)}><span className={`status-dot ${item.status}`}/><span><b>{item.title}</b><small>{goalStatusLabel[item.status]} · {item.iteration}/{item.maxIterations}</small></span></button>)}</aside>
-      <section className="goal-detail">{!goal?<div className="memory-empty"><Target size={28}/><b>把持续改进拆成可验收的阶段</b><span>例如：升级认证系统 → 登录测试通过 → 刷新令牌测试通过 → 兼容旧接口。</span><span>适合多阶段交付；一次性改动可在工作台发起普通任务。</span></div>:<><div className="goal-head"><div><span className="goal-status-label">{goalStatusLabel[goal.status]}</span><h2>{goal.title}</h2><p>{goal.objective}</p></div><div className="goal-actions">{goal.status==='active'||goal.status==='waiting_approval'?<button className="quiet-button" onClick={()=>onCommand('pause')}><Pause size={13}/>暂停</button>:goal.status==='paused'?<button className="merge-button" onClick={()=>onCommand('resume')}><Play size={13}/>恢复</button>:null}{goal.status==='paused'&&goal.terminalReason?.includes('工作区变化')&&<button className="quiet-button" onClick={()=>onCommand('revalidate')}><ShieldCheck size={13}/>重新验证</button>}{!['completed','cancelled'].includes(goal.status)&&<button className="danger-button" onClick={()=>onCommand('cancel')}><CircleStop size={13}/>取消</button>}</div></div>
-        <div className="goal-metrics"><div><b>{goal.iteration}</b><span>循环次数</span></div><div><b>{selected.tasks.filter((task)=>task.status==='completed').length}/{selected.tasks.length}</b><span>成功标准</span></div><div><b>{goal.timeBudgetSeconds?`${Math.round(goal.timeBudgetSeconds/3600)}h`:'∞'}</b><span>时间预算</span></div><div><b>{Math.round(goal.tokensUsed/1000)}k</b><span>Token 用量</span></div><div><b>${goal.costUsedUsd.toFixed(2)}</b><span>费用用量</span></div></div>
+    {!creating && <div className={goals.length ? 'goal-layout' : 'goal-layout empty'} data-detail-open={reading.detailOpen}><aside className="goal-list" ref={reading.listRef} aria-label="目标列表" tabIndex={0}>{goals.map((item)=><button className={item.id===goal?.id?'selected':''} key={item.id} aria-current={item.id===goal?.id?'true':undefined} onClick={()=>{onSelect(item.id);reading.openDetail()}}><span className={`status-dot ${item.status}`}/><span><b>{item.title}</b><small>{goalStatusLabel[item.status]} · {item.iteration}/{item.maxIterations}</small></span></button>)}</aside>
+      <section key={goal?.id ?? 'empty'} className="goal-detail" ref={reading.detailRef} aria-label="目标详情" tabIndex={0}><button className="quiet-button reading-pane-back" ref={reading.backRef} onClick={reading.backToList}><ArrowLeft size={15}/>返回目标列表</button>{!goal?<div className="memory-empty"><Target size={28}/><b>把持续改进拆成可验收的阶段</b><span>例如：升级认证系统 → 登录测试通过 → 刷新令牌测试通过 → 兼容旧接口。</span><span>适合多阶段交付；一次性改动可在主对话直接描述目标。</span></div>:<><div className="goal-head"><div><span className="goal-status-label" data-status={goal.status}>{goalStatusLabel[goal.status]}</span><h2>{goal.title}</h2><p>{goal.objective}</p></div><div className="goal-actions">{waitingTask?.runId&&<button className="primary" onClick={()=>onOpenRun(waitingTask.runId!)}><Check size={14}/>检查阶段计划</button>}{goal.status==='active'||goal.status==='waiting_approval'?<button className="quiet-button" onClick={()=>onCommand('pause')}><Pause size={13}/>暂停</button>:goal.status==='paused'?<button className="merge-button" onClick={()=>onCommand('resume')}><Play size={13}/>恢复</button>:null}{goal.status==='paused'&&goal.terminalReason?.includes('工作区变化')&&<button className="quiet-button" onClick={()=>onCommand('revalidate')}><ShieldCheck size={13}/>重新验证</button>}{!['completed','cancelled'].includes(goal.status)&&<button className="danger-button" onClick={()=>onCommand('cancel')}><CircleStop size={13}/>取消</button>}</div></div>
+        <div className="goal-stage-progress"><span><b>交付进度</b><small>{selected.tasks.filter(task => task.status === 'completed').length} / {selected.tasks.length} 个阶段完成</small></span><progress aria-label="目标交付进度" value={selected.tasks.filter(task => task.status === 'completed').length} max={Math.max(1, selected.tasks.length)} /></div>
+        <section className="goal-success-criteria"><h3>成功标准</h3><ul>{goal.successCriteria.map((criterion, index) => <li key={index}>{criterion}</li>)}</ul></section>
+        <details className="goal-runtime-summary"><summary>运行预算与用量</summary><div className="goal-metrics"><div><b>{goal.iteration}</b><span>循环次数</span></div><div><b>{selected.tasks.filter((task)=>task.status==='completed').length}/{selected.tasks.length}</b><span>完成阶段</span></div><div><b>{goal.timeBudgetSeconds?`${Math.round(goal.timeBudgetSeconds/3600)}h`:'∞'}</b><span>时间预算</span></div><div><b>{Math.round(goal.tokensUsed/1000)}k</b><span>Token 用量</span></div><div><b>${goal.costUsedUsd.toFixed(2)}</b><span>费用用量</span></div></div></details>
         {goal.terminalReason&&<div className="goal-reason"><ShieldCheck size={15}/>{goal.terminalReason}{goal.status==='blocked'&&<button className="quiet-button" onClick={()=>onCommand('replan')}><RotateCcw size={13}/>重新规划</button>}</div>}
         <div className="task-graph">{selected.tasks.map((task,index)=><article className={task.status} key={task.id}><div className="task-index">{String(index+1).padStart(2,'0')}</div><div><span>{goalTaskStatusLabel[task.status]}</span><h3>{task.title}</h3><p>{task.objective.split('\n')[2]??task.objective}</p><small>尝试 {task.attempt}/{task.maxAttempts}{task.dependencies.length?` · 依赖 ${task.dependencies.length} 项`:''}</small></div>{task.runId&&<button className="quiet-button" onClick={()=>onOpenRun(task.runId!)}>打开任务</button>}</article>)}</div></>}</section>
     </div>}
+    </div>
   </div>
 }
 
@@ -814,6 +1020,7 @@ function Workbench(props: {
   title: string; objective: string; onTitle: (value: string) => void; onObjective: (value: string) => void
   onStart: () => void; onStartGoal: (successCriteria: string[], budget: GoalBudget) => void; onApprove: () => void; onCancel: () => void; onInspect: () => void
   onPause: () => void; onResume: () => void; onUpdateContract: (contract: import('../../shared/contracts').ExecutionContract) => void
+  onPrepareSupplement: (instructions: string) => Promise<boolean>
   onMerge: () => void; onDiscard: () => void; onRetry: () => void; onRecover: () => void; onDelete: () => void; onOpen: () => void
   onDeliveryStep: (action: DeliveryGuideAction) => void; onDeliveryRefresh: () => void; onDeliveryClose: () => void
   agentEnvironment: AgentEnvironment; onDesktop: (kind: ExecutorKind) => void
@@ -827,16 +1034,20 @@ function Workbench(props: {
 }) {
   const { settings, selected, events } = props
   const { mode: taskMode, criteria: goalCriteria, budget: goalBudget } = props.draft
+  const workflow = taskWorkflows.find(item => item.id === (taskMode === 'goal' ? 'standard' : props.draft.workflow ?? 'standard'))!
   const setTaskMode = (mode: 'run' | 'goal') => props.onDraft({ mode })
   const setGoalCriteria = (criteria: string) => props.onDraft({ criteria })
   const setGoalBudget = (budget: GoalBudget) => props.onDraft({ budget })
   const [runTab, setRunTab] = useState<RunDetailTab>('overview')
+  const documentBody = useRef<HTMLDivElement>(null)
+  useEffect(() => { documentBody.current?.scrollTo({ top: 0 }) }, [props.documents.activeId, selected?.id])
   const selectRunTab = (tab: RunDetailTab) => {
     setRunTab(tab)
     if (selected?.id) window.sessionStorage.setItem(`foreman:run-tab:${selected.id}`, tab)
   }
   const [logFilter, setLogFilter] = useState<'progress' | 'model' | 'all'>('progress')
   const [approvalOpen, setApprovalOpen] = useState(false)
+  const [contractEditing,setContractEditing]=useState(false)
   const [approvalMinimized, setApprovalMinimized] = useState(false)
   const [focusedMetric, setFocusedMetric] = useState<RunStageMetric | null>(null)
   const [gitConfirmation, setGitConfirmation] = useState('')
@@ -858,13 +1069,11 @@ function Workbench(props: {
     const savedFilter = selected?.id ? window.sessionStorage.getItem(`foreman:log-filter:${selected.id}`) as typeof logFilter | null : null
     setRunTab(initialRunTab(selected, savedTab))
     if (savedFilter && ['progress', 'model', 'all'].includes(savedFilter)) setLogFilter(savedFilter)
-    const waiting = selected?.status === 'awaiting_approval' || selected?.status === 'awaiting_review_approval'
-    setApprovalOpen(Boolean(waiting)); setApprovalMinimized(false)
+    setApprovalOpen(false); setApprovalMinimized(false); setContractEditing(false)
   }, [selected?.id])
   useEffect(() => { if (selected?.id) window.sessionStorage.setItem(`foreman:log-filter:${selected.id}`, logFilter) }, [selected?.id, logFilter])
   useEffect(() => {
-    const waiting = selected?.status === 'awaiting_approval' || selected?.status === 'awaiting_review_approval'
-    if (waiting) { setApprovalOpen(true); setApprovalMinimized(false) }
+    setApprovalOpen(false); setApprovalMinimized(false); setContractEditing(false)
   }, [selected?.status])
   useEffect(() => {
     if (selected?.status !== 'completed' || resolution !== 'open' || props.deliveryGuide || deliveryGuideRequested.current === selected.id) return
@@ -876,7 +1085,7 @@ function Workbench(props: {
     <div className="delivery-project-mismatch"><b>此任务属于 {workspaceName(selected.workspace)}</b><p>当前连接的是 {workspaceName(settings.workspace)}。交付前请切换到任务项目，避免把操作应用到其他仓库。</p><button className="quiet-button" onClick={props.onOpenProjects}>切换项目</button></div>
   ) : (
           <section className="inspector-card delivery-inspector">
-            <div className="inspector-heading"><span><small>DELIVERY GUIDE · 交付向导</small><b>{resolution === 'merged' ? '已交付到源项目' : resolution === 'discarded' ? '已放弃' : props.deliveryGuide ? '按向导完成当前步骤' : '交付准备'}</b></span><GitMerge size={17} /></div>
+            <div className="inspector-heading"><span><small>{resolution === 'open' ? '交付向导' : '交付记录'}</small><b>{resolution === 'merged' ? '已交付到源项目' : resolution === 'discarded' ? '已放弃' : props.deliveryGuide ? '按向导完成当前步骤' : '交付准备'}</b></span><GitMerge size={17} /></div>
             {selected?.executionWorkspace ? <div className="delivery-toolbar inspector-toolbar">
               <div className="delivery-location"><FolderGit2 size={15} /><span><b>{resolution === 'open' ? '任务 worktree' : '交付记录'}</b>{resolution === 'open' ? <small title={selected.executionWorkspace}>{selected.executionWorkspace}</small> : <details><summary>查看历史工作区路径</summary><small>{selected.executionWorkspace}</small></details>}</span></div>
               <div className="delivery-actions">
@@ -892,30 +1101,22 @@ function Workbench(props: {
           </section>
   )
   const runContent = (
-      <section className="run-card workbench-surface" id="workspace-run-panel" role="tabpanel" aria-labelledby={workspaceTabId(props.documents.activeId)}>
-        <div className="card-heading">
-          <div><span className="eyebrow">当前任务</span><h2>{selected?.title ?? '等待第一个任务'}</h2></div>
-          {selected && <div className="run-actions">
-            {selected.branch && <span className="branch-badge" title={selected.branch}><FolderGit2 size={12} />{selected.branch}</span>}
-            <span className={`status-badge ${runStatusClass(selected)}`}>{runStatusLabel(selected)}</span>
-            {selected.status === 'completed' && resolution === 'open' && <button className="primary" onClick={() => selectRunTab('delivery')}><GitMerge size={14} />交付成果</button>}
-            {props.running && <button className="run-control-button stop" disabled={Boolean(props.busy)} onClick={props.onPause}><Pause size={14} />中止并保留检查点</button>}
-            {selected.status === 'paused' && <button className="run-control-button resume" disabled={Boolean(props.busy)} onClick={props.onResume}><RotateCcw size={14} />补充并恢复</button>}
-          </div>}
-        </div>
-        {selected?.status === 'awaiting_approval' && <div className="approval-banner">
+      <section className="run-card workbench-surface task-document" id="workspace-run-panel" aria-label="当前任务">
+        {selected && <TaskDocumentHeader run={selected} running={props.running} busy={Boolean(props.busy)} onPause={props.onPause} onResume={props.onResume} onDelivery={() => selectRunTab('delivery')}/>}
+        <div className="task-document-notices">
+        {resolution === 'open' && selected?.status === 'awaiting_approval' && <div className="approval-banner">
           <div><Sparkles size={18} /><span><b>计划等待批准</b><small>先检查下方计划；批准后执行模型才会获得隔离 worktree 的写权限。</small></span></div>
           <button className="primary" onClick={() => { setApprovalOpen(true); setApprovalMinimized(false) }}><Check size={16} />检查并批准</button>
         </div>}
-        {selected?.status === 'awaiting_review_approval' && <div className="approval-banner review-approval-banner">
+        {resolution === 'open' && selected?.status === 'awaiting_review_approval' && <div className="approval-banner review-approval-banner">
           <div><ShieldCheck size={18} /><span><b>审核等待确认</b><small>审核结论与验证证据已就绪，请打开审核确认，决定交付或返工。</small></span></div>
           <button className="primary" onClick={() => { setApprovalOpen(true); setApprovalMinimized(false) }}><Check size={16} />打开审核确认</button>
         </div>}
-        {selected?.status === 'paused' && <div className="run-recovery-banner">
+        {resolution === 'open' && selected?.status === 'paused' && (selected.pauseReason !== 'user' || selected.error) && <div className="run-recovery-banner paused-recovery">
           <div><Pause size={18} /><span><b>{selected.pauseReason === 'authorization' ? '授权缺失，任务已安全暂停' : '任务已暂停'}</b><small>{selected.error || 'worktree 与检查点已保留，恢复时只从当前阶段继续。'}</small></span></div>
           <div className="run-recovery-actions"><button className="quiet-button" onClick={props.onResume}><RotateCcw size={14} />从检查点恢复</button><button className="danger-button" onClick={props.onDelete}><Trash2 size={14} />删除任务</button></div>
         </div>}
-        {selected?.status === 'failed' && <div className="run-recovery-banner">
+        {resolution === 'open' && selected?.status === 'failed' && <div className="run-recovery-banner">
           <div><RotateCcw size={18} /><span><b>任务失败，现场与执行记录已保留</b><small>{selected.failure?.message || selected.error || '可检查已有产出并从失败处继续，也可重新创建任务。'}</small></span></div>
           <div className="run-recovery-actions">
             <button className="primary" disabled={Boolean(props.busy)} onClick={props.onRecover}><Play size={14} />从失败处继续</button>
@@ -923,26 +1124,26 @@ function Workbench(props: {
             <button className="danger-button" disabled={Boolean(props.busy)} onClick={props.onDelete}><Trash2 size={14} />删除记录与工作区</button>
           </div>
         </div>}
-        {selected && <AgentTaskPanel run={selected} />}
-        {selected && <TaskProgress run={selected} />}
-        <button className="run-resource-compact" onClick={() => selectRunTab('resources')} aria-label="查看步骤耗时与资源"><Gauge size={14} />{formatDuration(resourceTotals.duration)}<span>·</span>{formatTokenCount(resourceTotals.tokens)} Token<span>·</span>${resourceTotals.cost.toFixed(3)}<ChevronRight size={14} /></button>
-        <div className="run-detail-layout">
-          <div className="run-tabs" role="tablist" aria-label="当前运行详情">
-            {([['overview', '成果', <LayoutDashboard size={15} />], ['plan', '计划', <Workflow size={15} />], ['evidence', '变更', <ShieldCheck size={15} />], ['resources', '资源', <Gauge size={15} />], ['logs', '日志', <Activity size={15} />], ['delivery', '交付', <GitMerge size={15} />]] as const).map(([key, label, icon]) => <button role="tab" aria-selected={runTab === key} className={runTab === key ? 'selected' : ''} key={key} onClick={() => selectRunTab(key)}>{icon}<span>{label}</span></button>)}
+        </div>
+        <section className="task-document-body" aria-label="任务详情">
+          <div className="task-document-navigation"><RunDetailTabs active={runTab} panelId={`run-detail-${selected?.id}`} onSelect={selectRunTab}/>
+            {runTab === 'evidence' && selected?.executionWorkspace && resolution === 'open' && <button className="quiet-button task-document-refresh" disabled={Boolean(props.busy)} onClick={props.onInspect}><RefreshCw size={14} className={props.busy === 'diff' ? 'spin' : undefined}/>刷新变更</button>}
           </div>
-          <div className={`run-tab-panel tab-${runTab}`} key={runTab} role="tabpanel" aria-live="polite">
+          <div className={`task-document-panel tab-${runTab}`} key={`${selected?.id}:${runTab}`} id={`run-detail-${selected?.id}`} aria-labelledby={`run-detail-${selected?.id}-tab-${runTab}`} role="tabpanel" tabIndex={0}>
           {runTab === 'delivery' && deliveryContent}
-          {runTab === 'overview' && <RunOverview run={selected} onOpenProject={props.onOpen} onEvidence={() => selectRunTab('evidence')} />}
+          {runTab === 'overview' && <><RunOverview run={selected} onOpenProject={props.onOpen} onEvidence={() => selectRunTab('evidence')} onVerification={() => selectRunTab('verification')} busy={Boolean(props.busy)} onReverify={selected?.status === 'completed' && resolution === 'open' && selected.implementationReport ? () => props.onRunCommand({ type: 'reverify' }) : undefined} />
+            {selected && settings && <details className="task-document-context" open={props.running && resolution === 'open'}><summary>任务要求与执行上下文</summary><RunFocus key={selected.id} run={selected} settings={settings} events={events}/></details>}
+          </>}
           {runTab === 'plan' && <>
-            {selected?.status === 'awaiting_approval' && selected.contract ? <ContractEditor contract={selected.contract} busy={props.busy === 'contract'} onSave={props.onUpdateContract} /> : <ContractSummary contract={selected?.contract} raw={selected?.plan} />}
+            {resolution === 'open' && selected?.status === 'awaiting_approval' && selected.contract && <div className="plan-edit-toolbar"><span>只读计划 · 批准后开始执行</span><button className="quiet-button" onClick={()=>setContractEditing(!contractEditing)}>{contractEditing?'返回计划预览':'高级编辑合同'}</button></div>}{contractEditing&&selected?.contract?<ContractEditor contract={selected.contract} busy={props.busy === 'contract'} onSave={props.onUpdateContract}/>:<ContractSummary contract={selected?.contract} raw={selected?.plan}/> }
           </>}
           {runTab === 'evidence' && <div className="evidence-stack">
             {selected?.executionWorkspace && resolution === 'open' ? <DiffPanel inspection={props.inspection} loading={props.busy === 'diff'} /> : <div className="diff-empty resolved-evidence"><b>{resolution === 'merged' ? '任务已合并，隔离工作区已清理' : resolution === 'discarded' ? '任务已放弃，隔离工作区已清理' : '尚未创建可检查的工作区'}</b><span>{resolution === 'merged' ? '源项目保留交付成果；此处不再读取已清理的工作区。' : resolution === 'discarded' ? '本任务没有交付到源项目。' : '执行开始后将显示变更证据。'}</span>{selected?.deliveryEvidence ? <><code>提交 {selected.deliveryEvidence.commit}</code><ul>{selected.deliveryEvidence.changedFiles.map((file) => <li key={file}>{file}</li>)}</ul></> : resolution === 'merged' && <span>这条历史记录未保存交付快照，请在源项目中查看 Git 历史。</span>}{resolution === 'merged' && <button className="quiet-button" onClick={props.onOpen}>打开成果目录</button>}</div>}
-            {selected?.verification ? <VerificationPanel report={selected.verification} /> : <div className="diff-empty">独立验证完成后，这里会显示命令、退出码与工作区指纹。</div>}
           </div>}
+          {runTab === 'verification' && (selected?.verification ? <VerificationPanel report={selected.verification} /> : <div className="verification-empty"><ShieldCheck size={24} /><h3>等待独立验证</h3><p>实现完成后运行本地验证命令，结果、退出码与工作区指纹会显示在这里。</p></div>)}
           {runTab === 'resources' && <RunResourceLedger run={selected} onInspect={(metric) => { setFocusedMetric(metric); setLogFilter('all'); selectRunTab('logs') }} />}
           {runTab === 'logs' && <div className="event-panel">
-            <div className="panel-title event-panel-title"><span><Activity size={15} />运行输出</span><span>{props.running && <button className="stop" onClick={props.onPause}><Pause size={14} />暂停</button>}{selected?.status === 'paused' && <button className="stop resume" onClick={props.onResume}><RotateCcw size={14} />恢复</button>}{props.running && <button className="stop" onClick={props.onCancel}><CircleStop size={14} />取消</button>}</span></div>
+            <div className="panel-title event-panel-title"><span><Activity size={15}/>运行输出</span>{props.running && resolution === 'open' && <button className="danger-button" onClick={props.onCancel}><CircleStop size={14}/>取消任务</button>}</div>
             {focusedMetric && <div className="focused-stage-filter"><span><Gauge size={14} />正在定位：{focusedMetric.label}{focusedMetric.problem ? ` · ${focusedMetric.problem}` : ''}</span><button onClick={() => setFocusedMetric(null)}>查看完整日志</button></div>}
             <div className="log-filter" role="tablist" aria-label="日志显示方式">{([['progress', '关键进度'], ['model', '模型输出'], ['all', '全部事件']] as const).map(([key, label]) => <button role="tab" aria-selected={logFilter === key} className={logFilter === key ? 'selected' : ''} key={key} onClick={() => setLogFilter(key)}>{label}</button>)}</div>
             <div className="terminal-log">
@@ -952,30 +1153,32 @@ function Workbench(props: {
             </div>
           </div>}
           </div>
-        </div>
+        </section>
+        {selected && (props.running || ['paused', 'awaiting_approval', 'awaiting_review_approval'].includes(selected.status)) && resolution === 'open' && <footer className="task-document-footer"><RunSupplementComposer key={`${selected.id}:${selected.additionalInstructions ?? ''}`} run={selected} paused={selected.status === 'paused'} busy={Boolean(props.busy)} onPrepare={props.onPrepareSupplement}/></footer>}
       </section>
   )
   return (
-    <div className="page workbench document-workbench">
-      <WorkspaceTabs tabs={props.documents.tabs.map((tab) => ({ id: tab.id, kind: tab.kind, title: tab.kind === 'draft' ? tab.draft.title.trim() || '新任务' : props.runs.find((run) => run.id === tab.runId)?.title || '任务记录', hasDraft: tab.kind === 'draft' && hasDraftContent(tab.draft) }))} activeId={props.documents.activeId} closedDrafts={props.documents.closedDrafts.map((tab) => ({ id: tab.id, title: tab.draft.title.trim() || tab.draft.objective.trim().slice(0, 36) || '新任务' }))} onSelect={(id) => props.onDocument({ type: 'select', id })} onClose={(id) => props.onDocument({ type: 'close', id })} onRestore={(id) => props.onDocument({ type: 'restore', id })} onNew={props.onNewTask} />
-      <div className="workbench-document-body">
+    <div className="page workbench document-workbench" data-document-kind={props.active === 'run' && selected ? 'run' : 'draft'}>
 
-        {props.active === 'empty' ? <section className="workspace-empty"><TerminalSquare size={28} /><h1>开始新的工作</h1><p>打开已有任务，或新建一个独立任务页签。关闭的草稿可从上方恢复。</p><button className="primary" onClick={props.onNewTask}><Plus size={15} />新任务</button></section> : props.active === 'run' ? selected ? runContent : <div role="status" className="loading">正在载入任务…</div> : <>
+      <div className="workbench-document-body" ref={documentBody}>{props.documents.closedDrafts.length>0&&<details className="ide-closed-drafts"><summary>恢复已关闭草稿 · {props.documents.closedDrafts.length}</summary>{props.documents.closedDrafts.map(tab=><button className="quiet-button" key={tab.id} onClick={()=>props.onDocument({type:'restore',id:tab.id})}>{tab.draft.title||tab.draft.objective.slice(0,40)||'任务草稿'}</button>)}</details>}
+
+        {props.active === 'empty' ? <section className="workspace-empty"><TerminalSquare size={28} /><h1>开始新的工作</h1><p>打开已有任务，或新建一个独立任务页签。关闭的草稿可从上方恢复。</p><button className="primary" onClick={props.onNewTask}><Plus size={15} />新任务</button></section> : props.active === 'run' ? selected ? runContent : <section className="workspace-empty workspace-missing-run" role="status"><History size={28}/><h1>这条任务记录已不可用</h1><p>当前页签引用的历史记录已不存在。可以关闭此页签，或新建任务；已有草稿会继续保留。</p><div><button className="quiet-button" onClick={()=>props.onDocument({type:'close',id:props.documents.activeId})}>关闭不可用页签</button><button className="primary" onClick={props.onNewTask}>新任务</button></div></section> : <>
       <section className="composer-card workbench-surface" data-task-mode={taskMode} id="workspace-draft-panel" role="tabpanel" aria-labelledby={workspaceTabId(props.documents.activeId)}>
         <div className="composer-head"><div><span className="composer-kicker">任务工作区</span><h1>开始一个新任务</h1></div><div className="task-kind-selector" role="tablist" aria-label="任务运行方式"><button role="tab" aria-selected={taskMode === 'run'} className={taskMode === 'run' ? 'task-kind-run selected' : 'task-kind-run'} onClick={() => setTaskMode('run')}><Play size={14} />普通任务<span>完成一次交付闭环</span></button><button role="tab" aria-selected={taskMode === 'goal'} className={taskMode === 'goal' ? 'task-kind-goal selected' : 'task-kind-goal'} onClick={() => setTaskMode('goal')}><Target size={14} />长期目标<span>持续拆解、循环与恢复</span></button></div></div>
-        <div className="task-mode-hint" role="note" aria-live="polite">{taskMode === 'goal' ? <Target size={20} /> : <Play size={20} />}<span><b>{taskMode === 'goal' ? '长期目标 · 分阶段持续交付' : '普通任务 · 完成一次明确的改动'}</b><small>{taskMode === 'goal' ? '填写最终目标与逐行成功标准，Foreman 会在预算范围内持续推进。' : '描述预期结果与验收要求，Foreman 会依次规划、实现和审核。'}</small></span></div>
+        <div className="task-mode-hint" role="note" aria-live="polite">{taskMode === 'goal' ? <Target size={20} /> : <Play size={20} />}<span><b>{taskMode === 'goal' ? '长期目标 · 分阶段持续交付' : `${workflow.label}流程 · 完成一次明确的改动`}</b><small>{taskMode === 'goal' ? '填写最终目标与逐行成功标准，Foreman 会在预算范围内持续推进。' : workflow.description}</small></span></div>
         <div className="composer-input-stack">
           <label className="draft-field"><span>任务标题（可选）</span><input className="title-input" value={props.title} onChange={(event) => props.onTitle(event.target.value)} placeholder="输入任务标题，让任务更清晰" /></label>
           <label className="draft-field"><span>任务描述（必填）</span><textarea className="composer-objective" value={props.objective} onChange={(event) => props.onObjective(event.target.value)} placeholder={taskMode === 'goal' ? '例如：持续完成认证系统升级，直到所有成功标准均通过验证……' : '例如：为当前项目增加基于邮箱的登录，并补充集成测试……'} /></label>
         </div>
+        {taskMode === 'run' && <TaskWorkflowPicker value={props.draft.workflow ?? 'standard'} onChange={workflow => props.onDraft({ workflow })} />}
         {taskMode === 'goal' && <div className="draft-goal-fields"><label className="goal-criteria-field"><span><b>成功标准</b><small>每行一个可检查的结果；例如“登录测试全部通过”。</small></span><textarea value={goalCriteria} onChange={(event) => setGoalCriteria(event.target.value)} placeholder={'例如：\n登录、刷新与注销测试全部通过\n刷新令牌重放会被拒绝\n现有公开接口保持兼容'} /></label>
           <GoalBudgetFields value={goalBudget} onChange={setGoalBudget} />
         </div>}
-        {settings && (Object.keys(roleMeta) as RoleKey[]).some((role) => settings.roles[role].executor !== 'custom' && executorReadiness(settings.roles[role].executor, props.capabilities).state !== 'available') && <p className="draft-environment-warning"><ShieldCheck size={14} />部分执行器尚未就绪，请在开始前检查<button onClick={props.onConfigureConnectors}>连接器</button>。</p>}
+        {settings && workflowRoles(workflow.id).some((role) => settings.roles[role].executor !== 'custom' && executorReadiness(settings.roles[role].executor, props.capabilities).state !== 'available') && <p className="draft-environment-warning"><ShieldCheck size={14} />部分执行器尚未就绪，请在开始前检查<button onClick={props.onConfigureConnectors}>连接器</button>。</p>}
         <div className="composer-foot">
           <div className="draft-configuration">
           <div className="draft-context"><FolderGit2 size={15} /><span>项目上下文</span><b>{settings ? workspaceName(settings.workspace) : '正在载入项目'}</b><small>独立工作区</small><button className="quiet-button" onClick={props.onOpenProjects}>切换项目</button></div>
-          <details className="draft-role-details"><summary>角色与流程 <span>规划 → 实现 → 审核</span></summary><div className="role-chips">{settings && (Object.keys(roleMeta) as RoleKey[]).map((key) => <RoleChip key={key} role={key} config={settings.roles[key]} />)}</div><button className="quiet-button" onClick={props.onConfigureWorkflow}>设置角色与流程</button></details>
+          <details className="draft-role-details"><summary>角色与流程 <span>{workflow.stages}</span></summary><div className="role-chips">{settings && workflowRoles(workflow.id).map((key) => <RoleChip key={key} role={key} config={settings.roles[key]} />)}</div><button className="quiet-button" onClick={props.onConfigureWorkflow}>设置角色与流程</button></details>
           </div>
           <div className="composer-submit"><span><b>{props.draftSaveError ? '草稿仅保留在当前窗口' : props.objective || props.title || goalCriteria ? '草稿已保存到本机' : '独立创建新任务'}</b><small>{taskMode === 'goal' ? '目标将持续运行，并在每个可验证节点经过实现、审核与交付。' : '将在当前项目创建隔离 worktree，并按上述角色推进任务。'}</small></span><div className="composer-submit-actions"><button className="workflow-settings-shortcut" aria-label="设置角色与流程" title="前往设置中的角色与流程" onClick={props.onConfigureWorkflow}><Settings2 size={15} />角色与流程</button><button className="primary" disabled={Boolean(props.busy) || !settings || !props.objective.trim() || (taskMode === 'goal' && (!goalCriteria.split('\n').some((item) => item.trim()) || Boolean(goalBudgetError(goalBudget))))} onClick={() => taskMode === 'goal' ? props.onStartGoal(goalCriteria.split('\n').map((item) => item.trim()).filter(Boolean), goalBudget) : props.onStart()}>{taskMode === 'goal' ? <Target size={16} /> : <Play size={16} fill="currentColor" />}{props.busy === 'start' || props.busy === 'goal-create' ? '正在创建…' : taskMode === 'goal' ? '启动长期目标' : '开始任务'}</button></div></div>
         </div>
@@ -1073,87 +1276,38 @@ function RunResourceLedger({ run, onInspect }: { run?: RunSummary; onInspect?: (
   const totalOutput = metrics.reduce((sum, metric) => sum + metric.outputTokens, 0)
   const totalCost = metrics.reduce((sum, metric) => sum + metric.costUsd, 0)
   return <section className="resource-ledger">
-    <div className="resource-ledger-head"><span><Gauge size={15} /><span><b>步骤耗时与资源</b><small>按真实模型调用和本地验证分别统计；CLI 未报告 Token 时显示 0。</small></span></span><div><span><b>{formatDuration(totalDuration)}</b><small>累计耗时</small></span><span><b>{formatTokenCount(totalInput + totalOutput)}</b><small>总 Token</small></span><span><b>${totalCost.toFixed(3)}</b><small>已报告费用</small></span></div></div>
+    <div className="resource-ledger-head"><h3>步骤耗时与资源</h3><p>按真实模型调用和本地验证分别统计；CLI 未报告 Token 时显示 0。</p></div>
+    <dl className="resource-summary"><div><dt>累计耗时</dt><dd>{formatDuration(totalDuration)}</dd></div><div><dt>总 Token</dt><dd>{formatTokenCount(totalInput + totalOutput)}</dd></div><div><dt>已报告费用</dt><dd>${totalCost.toFixed(3)}</dd></div></dl>
     {!metrics.length ? <div className="resource-empty">{run ? '运行步骤完成后，这里会显示每一步的耗时、模型、输入 / 输出 Token、费用与本地验证命令数。' : '开始任务后，这里会实时累计每一步的耗时、Token、费用与本地验证资源。'}</div>
-      : <div className="resource-rows">{metrics.map((metric, index) => <article key={metric.id} className={metric.status}>
-        <span className={`resource-stage ${metric.stage}`}>{String(index + 1).padStart(2, '0')}</span>
-        <span className="resource-identity"><b>{metric.label}</b><small>{metric.executor}{metric.model ? ` · ${metric.model}` : ''}</small></span>
-        <span><small>耗时</small><b>{formatDuration(metric.durationMs)}</b></span>
-        <span><small>输入</small><b>{formatTokenCount(metric.inputTokens)}</b></span>
-        <span><small>输出</small><b>{formatTokenCount(metric.outputTokens)}</b></span>
-        <span><small>费用</small><b>${metric.costUsd.toFixed(3)}</b></span>
-        <span className="resource-detail"><small>{metric.problem ? '问题定位' : '资源'}</small><b title={metric.problem}>{metric.problem || metric.resourceDetail}</b>{onInspect && <button onClick={() => onInspect(metric)}>查看此步骤日志</button>}</span>
+      : <div className="resource-entry-list">{metrics.map((metric, index) => <article key={metric.id} className={`resource-entry ${metric.status}`}>
+        <div className="resource-entry-heading"><span className={`resource-stage ${metric.stage}`}>{String(index + 1).padStart(2, '0')}</span>
+          <div className="resource-entry-identity"><h4>{metric.label}</h4><p>{metric.executor}{metric.model ? ` · ${metric.model}` : ''}</p></div>
+          <span className={`resource-entry-status ${metric.status}`}>{metric.status === 'failed' ? '失败' : '已完成'}</span>
+        </div>
+        <dl className="resource-entry-metrics"><div><dt>耗时</dt><dd>{formatDuration(metric.durationMs)}</dd></div><div><dt>输入 Token</dt><dd>{formatTokenCount(metric.inputTokens)}</dd></div><div><dt>输出 Token</dt><dd>{formatTokenCount(metric.outputTokens)}</dd></div><div><dt>费用</dt><dd>${metric.costUsd.toFixed(3)}</dd></div></dl>
+        <div className={`resource-entry-detail${metric.problem ? ' problem' : ''}`}><p><span>{metric.problem ? '问题定位' : '资源'}</span>{metric.problem || metric.resourceDetail || '未报告额外资源信息'}</p>{onInspect && <button type="button" aria-label={`查看日志：${metric.label}`} onClick={() => onInspect(metric)}><Activity size={13} />查看此步骤日志</button>}</div>
       </article>)}</div>}
   </section>
 }
 
-function RepositoryControl(props: {
-  repository: RepositoryInspection; githubDelivery: GitHubDeliveryStatus; busy?: string; expanded?: boolean
-  onChoose: () => void; onCloneGitHub: (url: string) => void; onRefreshRepository: () => void; onOpenRemote: (url: string) => void
-}) {
-  const { repository, githubDelivery } = props
-  const [githubUrl, setGithubUrl] = useState('')
-  const [showProjectDetails, setShowProjectDetails] = useState(Boolean(props.expanded))
-  useEffect(() => setShowProjectDetails(Boolean(props.expanded)), [repository.workspace, props.expanded])
-  const [repositoryTab, setRepositoryTab] = useState<'project' | 'delivery'>('project')
-  const pullRequest = githubDelivery.pullRequest
-  return <section className="delivery-control">
-    <div className="delivery-control-head"><div><span className="repository-icon"><FolderGit2 size={18} /></span><span><small>项目与交付 · REPOSITORY & DELIVERY</small><b>{repository.connected || repository.bootstrapEligible ? repository.name : '连接项目'}</b><em>{repository.connected ? repository.root : repository.bootstrapEligible ? `${repository.root} · ${repository.message}` : repository.message}</em></span></div><div>{repository.connected && <><span className="connected-project-state"><GitBranch size={13} />{repository.branch} · {repository.conflicts ? `${repository.conflicts} 个冲突` : repository.clean ? '工作区干净' : `${repository.staged + repository.unstaged + repository.untracked} 项改动`}</span><button className="quiet-button" aria-expanded={showProjectDetails} onClick={() => setShowProjectDetails(!showProjectDetails)}>{showProjectDetails ? '收起项目详情' : '项目详情与切换'}</button></>}<button className="icon-refresh" title="刷新 Git、PR 与 CI/CD 状态" onClick={props.onRefreshRepository}><RefreshCw size={14} /></button></div></div>
-    {(!repository.connected || showProjectDetails) && <div className="repository-connect compact">
-      <button className="repository-source local" disabled={Boolean(props.busy)} onClick={props.onChoose}><FolderOpen size={17} /><span><b>打开本地项目</b><small>已有 Git 仓库或全新空文件夹</small></span></button>
-      <div className="repository-source github"><Github size={17} /><span><b>从 GitHub 克隆</b><small>使用本机 Git 或 SSH 凭据</small></span><div><input aria-label="GitHub 仓库地址" placeholder="https://github.com/owner/repo" value={githubUrl} onChange={(event) => setGithubUrl(event.target.value)} /><button disabled={!githubUrl.trim() || Boolean(props.busy)} onClick={() => props.onCloneGitHub(githubUrl)}><CloudDownload size={13} />克隆</button></div></div>
-    </div>
-    }
-    {repository.bootstrapEligible && <div className="repository-bootstrap"><span><Sparkles size={16} /></span><div><small>NEW PROJECT · 从零开始</small><b>{repository.bootstrapKind === 'empty-directory' ? '首个任务将安全初始化项目' : '首个任务将建立首个 Git 基线'}</b><p>Foreman 会创建 <code>main</code> 的空基线，再在独立 <code>foreman/…</code> worktree 中规划与写代码；不会自动导入任何已有文件。</p></div></div>}
-    {repository.connected && showProjectDetails && <>
-      <div className="repository-tabs" role="tablist" aria-label="项目与交付详情"><button role="tab" aria-selected={repositoryTab === 'project'} className={repositoryTab === 'project' ? 'selected' : ''} onClick={() => setRepositoryTab('project')}><FolderGit2 size={13} />项目状态</button><button role="tab" aria-selected={repositoryTab === 'delivery'} className={repositoryTab === 'delivery' ? 'selected' : ''} onClick={() => setRepositoryTab('delivery')}><Workflow size={13} />PR 与 CI/CD</button></div>
-      {repositoryTab === 'project' && <>
-      <div className="delivery-overview">
-        <div className="repo-primary"><span className={repository.hasCommits && repository.clean ? 'repo-state clean' : 'repo-state dirty'}>{!repository.hasCommits ? 'NEW PROJECT' : repository.clean ? 'CLEAN' : 'CHANGES'}</span><b><GitBranch size={14} />{repository.branch}</b><small>{repository.head ?? '等待自动基线'}{repository.upstream ? ` · ${repository.upstream}` : ' · 无上游分支'}</small></div>
-        <div className="repo-metrics"><span><b>{repository.ahead}</b><small>AHEAD</small></span><span><b>{repository.behind}</b><small>BEHIND</small></span><span><b>{repository.staged}</b><small>STAGED</small></span><span><b>{repository.unstaged}</b><small>UNSTAGED</small></span><span><b>{repository.untracked}</b><small>UNTRACKED</small></span><span className={repository.conflicts ? 'danger' : ''}><b>{repository.conflicts}</b><small>CONFLICTS</small></span></div>
-        <div className="repo-remote"><span><Github size={14} /><span><b>{repository.provider === 'github' ? 'GitHub' : repository.remoteName ?? '本地仓库'}</b><small>{repository.remoteUrl ?? '尚未配置 Git remote'}</small></span></span>{repository.remoteWebUrl && <button className="quiet-button" onClick={() => props.onOpenRemote(repository.remoteWebUrl!)}><ExternalLink size={12} />打开仓库</button>}</div>
-      </div>
-      </>}
-      {repositoryTab === 'delivery' && <>
-      {repository.provider === 'github' && !githubDelivery.authenticated && <div className="gh-setup-guide">
-        <div className="gh-setup-head"><span><Github size={16} /><span><b>启用 GitHub 交付监控</b><small>{githubDelivery.message}</small></span></span><button className="quiet-button" onClick={() => props.onOpenRemote('https://cli.github.com/')}><ExternalLink size={12} />官方安装指南</button></div>
-        <div className="gh-setup-steps">
-          <article className={githubDelivery.available ? 'done' : 'active'}><i>{githubDelivery.available ? <Check size={12} /> : '1'}</i><span><small>安装到本机</small><b><code>brew install gh</code></b><em>{githubDelivery.available ? `已安装 ${githubDelivery.cliVersion ?? ''}` : '没有 Homebrew 时使用右侧官方指南'}</em></span></article>
-          <ChevronRight size={14} />
-          <article className={githubDelivery.available ? 'active' : ''}><i>{githubDelivery.authenticated ? <Check size={12} /> : '2'}</i><span><small>登录 GitHub</small><b><code>gh auth login</code></b><em>在终端选择 GitHub.com，并按提示授权</em></span></article>
-          <ChevronRight size={14} />
-          <article><i>3</i><span><small>完成检测</small><b>返回 Foreman 刷新</b><em>这里只检测状态，不代替你登录或保存凭据</em></span><button onClick={props.onRefreshRepository}><RefreshCw size={11} />重新检测</button></article>
-        </div>
-      </div>}
-      <div className="delivery-monitor-grid">
-        <article className="delivery-monitor-card">
-          <div className="monitor-card-head"><span><GitPullRequest size={15} /><b>Pull Request</b></span>{pullRequest && <button onClick={() => props.onOpenRemote(pullRequest.url)}><ExternalLink size={11} /></button>}</div>
-          {!githubDelivery.authenticated ? <div className="monitor-empty"><Github size={19} /><b>GitHub 状态不可用</b><span>{githubDelivery.message}</span></div>
-            : !pullRequest ? <div className="monitor-empty"><GitPullRequest size={19} /><b>当前分支没有 PR</b><span>{githubDelivery.message}</span></div>
-            : <div className="pr-summary"><span className={`delivery-state ${deliveryTone(pullRequest.state, pullRequest.mergeStateStatus)}`}>{pullRequest.isDraft ? 'DRAFT' : pullRequest.state}</span><h3>#{pullRequest.number} {pullRequest.title}</h3><p>{pullRequest.headRefName} → {pullRequest.baseRefName}</p><div><span><small>REVIEW</small><b>{pullRequest.reviewDecision || 'PENDING'}</b></span><span><small>MERGE</small><b>{pullRequest.mergeStateStatus || 'UNKNOWN'}</b></span><span><small>CHECKS</small><b>{pullRequest.checks.length}</b></span></div></div>}
-          {pullRequest?.checks.length ? <div className="check-list">{pullRequest.checks.slice(0, 5).map((check) => <button key={check.name} disabled={!check.url} onClick={() => check.url && props.onOpenRemote(check.url)}><i className={deliveryTone(check.status, check.conclusion)} /> <span><b>{check.name}</b><small>{check.conclusion || check.status}</small></span></button>)}</div> : null}
-        </article>
-        <article className="delivery-monitor-card">
-          <div className="monitor-card-head"><span><Workflow size={15} /><b>CI / CD</b></span><small>{githubDelivery.polledAt ? `更新 ${formatDate(githubDelivery.polledAt)}` : '等待刷新'}</small></div>
-          {!githubDelivery.workflowRuns.length ? <div className="monitor-empty"><Workflow size={19} /><b>暂无工作流运行</b><span>{githubDelivery.message}</span></div>
-            : <div className="workflow-list">{githubDelivery.workflowRuns.map((run) => <button key={run.id} onClick={() => props.onOpenRemote(run.url)}><i className={deliveryTone(run.status, run.conclusion)} /><span><b>{run.workflowName}</b><small>{run.title}</small></span><em>{run.conclusion || run.status}</em></button>)}</div>}
-        </article>
-      </div>
-      </>}
-      <div className="repository-footer"><span>任务代码在独立 <code>foreman/…</code> worktree 中完成；Commit、合并与清理会在任务完成后的交付向导中逐步确认。</span></div>
-    </>}
-  </section>
-}
 
 function deliveryTone(status?: string, conclusion?: string): string {
+  const check = checkOutcome(status ?? '', conclusion)
+  if (check === 'failed') return 'failure'
+  if (check === 'running') return 'running'
+  if (check === 'passed') return 'success'
   const value = `${status ?? ''} ${conclusion ?? ''}`.toLowerCase()
-  if (/success|passed|completed|clean|open/.test(value) && !/failure|cancel/.test(value)) return 'success'
+  if (/success|passed|clean|open/.test(value) && !/failure|cancel/.test(value)) return 'success'
   if (/failure|failed|error|cancel|timed_out|blocked|dirty/.test(value)) return 'failure'
   if (/queued|pending|progress|waiting|requested|draft/.test(value)) return 'running'
   return 'neutral'
 }
 
-function WorkflowView({ settings, capabilities, agentEnvironment, onChange, onDesktop, notice, onRefreshEnvironment, section, onSectionChange }: {
+function WorkflowView({ settings, capabilities, agentEnvironment, onChange, onDesktop, notice, onRefreshEnvironment, section, onSectionChange, initialConnector = 'codex', onStartOnboarding, onPersist, onConnectorDirty }: {
+  onConnectorDirty?:(dirty:boolean)=>void
+  onPersist?:(settings:AppSettings)=>Promise<void>
+  onStartOnboarding?:()=>void
+  initialConnector?: ExecutorKind
   section?: SettingsSection; onSectionChange?: (section: SettingsSection) => void
   settings: AppSettings; capabilities: ExecutorCapability[]; agentEnvironment: AgentEnvironment; onChange: (settings: AppSettings) => void
   onDesktop: (kind: ExecutorKind) => void; notice: string; onRefreshEnvironment: () => void | Promise<void>
@@ -1162,7 +1316,8 @@ function WorkflowView({ settings, capabilities, agentEnvironment, onChange, onDe
     try { const saved = window.localStorage.getItem('foreman:model-capability-scan'); return saved ? JSON.parse(saved) as ModelCapabilityScan : null }
     catch { return null }
   })
-  const [connectorKind, setConnectorKind] = useState<ExecutorKind>('codex')
+  const [connectorKind, setConnectorKind] = useState<ExecutorKind>(initialConnector)
+  useEffect(() => setConnectorKind(initialConnector), [initialConnector])
   const [workflowEditor, setWorkflowEditor] = useState<RoleKey | 'parallel'>('planner')
   const [focusEditor, setFocusEditor] = useState(false)
   const workflowEditorRef = useRef<HTMLDivElement>(null)
@@ -1172,26 +1327,18 @@ function WorkflowView({ settings, capabilities, agentEnvironment, onChange, onDe
     workflowEditorRef.current?.focus({ preventScroll: true })
     setFocusEditor(false)
   }, [workflowEditor, focusEditor])
-  const [checkingModels, setCheckingModels] = useState<ExecutorKind | null>(null)
-  const [modelScanError, setModelScanError] = useState<Partial<Record<ExecutorKind, string>>>({})
   const customCheckVersions = useRef(new Map<string, number>())
   const [customModelChecks, setCustomModelChecks] = useState<Record<string, { state: 'checking' | 'ready' | 'error'; message: string }>>({})
   const updateRole = (role: RoleKey, patch: Partial<RoleConfig>) => onChange({ ...settings, roles: { ...settings.roles, [role]: { ...settings.roles[role], ...patch } } })
   const selectableModels = (kind: ExecutorKind) => selectableModelCatalog(settings, capabilityScan, kind).filter((model) => kind !== 'custom' || customModelIsComplete(model))
-  const scanRoleModels = async (kind: ExecutorKind) => {
-    setCheckingModels(kind)
-    setModelScanError((current) => ({ ...current, [kind]: '' }))
-    try {
-      const scan = await window.foreman.scanModelCapabilities(buildModelCapabilityTargets(settings).filter((target) => target.executor === kind), settings.workspace)
-      setCapabilityScan((previous) => {
-        const next = mergeConnectorScan(previous, scan, kind)
-        try { window.localStorage.setItem('foreman:model-capability-scan', JSON.stringify(next)) } catch { /* Keep the current page usable when browser storage is unavailable. */ }
-        return next
-      })
-    }
-    catch (error) { setModelScanError((current) => ({ ...current, [kind]: `模型检测未完成：${error instanceof Error ? error.message : String(error)}。请检查此连接器后重试；已保留上次结果。` })) }
-    finally { setCheckingModels(null) }
-  }
+  const recordConnectorCheck=(result:ModelRuntimeStatus)=>setCapabilityScan(previous=>{
+    const old=previous?.models.find(item=>item.kind===result.kind&&item.model===result.model)
+    const checks=[...(old?.checks??[]).filter(check=>check.effort!==result.effort),result]
+    const evidence={kind:result.kind,model:result.model,roles:old?.roles??[],availability:checks.some(check=>check.available)?'partial' as const:'unavailable' as const,supportedEfforts:checks.filter(check=>check.available).map(check=>check.effort),checks,message:result.message,checkedAt:result.checkedAt}
+    const next=mergeConnectorScan(previous,{checkedAt:result.checkedAt,models:[...(previous?.models??[]).filter(item=>item.kind===result.kind&&item.model!==result.model),evidence]},result.kind)
+    try{window.localStorage.setItem('foreman:model-capability-scan',JSON.stringify(next))}catch{}
+    return next
+  })
   const clearModelChecks = (kind: ExecutorKind, modelId?: string) => {
     setCapabilityScan((current) => {
       if (!current) return current
@@ -1199,15 +1346,6 @@ function WorkflowView({ settings, capabilities, agentEnvironment, onChange, onDe
       try { window.localStorage.setItem('foreman:model-capability-scan', JSON.stringify(next)) } catch { /* Keep the current page usable when browser storage is unavailable. */ }
         return next
     })
-  }
-  const updateLegacyCatalog = (kind: ExecutorKind, value: string) => {
-    clearModelChecks(kind)
-    const models = value.split('\n').map((line) => line.trim()).filter(Boolean).map((line) => {
-      const [id, label, effortText] = line.split('|').map((part) => part.trim())
-      const efforts = (effortText || 'low,medium,high,xhigh,max').split(',').map((item) => item.trim()).filter((item): item is Effort => ['low', 'medium', 'high', 'xhigh', 'max'].includes(item))
-      return { id, label: label || id, efforts: efforts.length ? efforts : ['medium'] as Effort[], source: 'custom' as const }
-    })
-    onChange({ ...settings, models: { ...settings.models, [kind]: models } })
   }
   const toggleSkill = (role: RoleKey, invocation: string) => {
     const current = settings.roles[role].skills
@@ -1234,6 +1372,7 @@ function WorkflowView({ settings, capabilities, agentEnvironment, onChange, onDe
     try {
       const status: ModelRuntimeStatus = await window.foreman.probeCustomModel(model, settings.workspace)
       if (customCheckVersions.current.get(model.id) !== version) return
+      recordConnectorCheck(status)
       setCustomModelChecks((current) => ({ ...current, [model.id]: { state: status.available ? 'ready' : 'error', message: status.message } }))
     } catch (error) {
       if (customCheckVersions.current.get(model.id) !== version) return
@@ -1242,13 +1381,13 @@ function WorkflowView({ settings, capabilities, agentEnvironment, onChange, onDe
   }
   return (
     <>
-      {(!section || section === 'settings-connectors') && <ConnectorsView kind={connectorKind} onSelect={setConnectorKind} settings={settings} capabilities={capabilities} environment={agentEnvironment} notice={notice} scan={capabilityScan} checking={Boolean(checkingModels)} checkingKind={checkingModels} scanError={modelScanError[connectorKind] ?? ''} onScan={(kind) => void scanRoleModels(kind)} onRefresh={onRefreshEnvironment} onDesktop={onDesktop} onWorkflow={() => onSectionChange?.('role-workflow-settings')} onCatalog={updateLegacyCatalog} customEditor={<section className="custom-model-settings" id="custom-model-settings">
-        <div className="memory-settings-head"><Cpu size={18}/><div><b>自定义 API 模型</b><span>支持 OpenAI Responses 与 Anthropic Messages 兼容接口；API Key 仅作为执行器环境变量注入，不写入命令或任务日志。</span></div><div className="custom-model-heading-actions"><span className={`auto-save-status ${notice.includes('待完善') ? 'attention' : ''}`}>{notice || '修改后自动保存'}</span><button className="quiet-button custom-model-add" onClick={addCustomModel}><Plus size={14}/>添加模型</button></div></div>
+      {(!section || section === 'settings-connectors') && <ConnectorsView onDirtyChange={onConnectorDirty} onPersist={onPersist} onStartOnboarding={onStartOnboarding} onChange={onChange} kind={connectorKind} onSelect={setConnectorKind} settings={settings} capabilities={capabilities} environment={agentEnvironment} notice={notice} scan={capabilityScan} onCheck={recordConnectorCheck} onInvalidate={clearModelChecks} onRefresh={onRefreshEnvironment} onDesktop={onDesktop} onWorkflow={() => onSectionChange?.('role-workflow-settings')} customEditor={<section className="custom-model-settings" id="custom-model-settings">
+        <div className="memory-settings-head"><Cpu size={18}/><div><b>自定义 API 模型</b><span>支持 OpenAI Responses 与 Anthropic Messages 兼容接口；API Key 仅作为执行器环境变量注入，不写入命令或任务日志。</span></div><div className="custom-model-heading-actions"><span className={`auto-save-status ${notice.includes('待完善') ? 'attention' : ''}`}>{notice || '修改后自动保存'}</span><button className="quiet-button accent-button custom-model-add" onClick={addCustomModel}><Plus size={14}/>添加模型</button></div></div>
         {settings.models.custom.length === 0 ? <div className="custom-model-empty"><Cpu size={19}/><span><b>尚未配置自定义模型</b><small>添加并完成配置后，可在“角色与流程”中选择 API 图标。</small></span></div> : <div className="custom-model-list">{settings.models.custom.map((model, index) => {
-          const inUse = (Object.keys(settings.roles) as RoleKey[]).some((role) => settings.roles[role].executor === 'custom' && settings.roles[role].model === model.id) || settings.execution?.agents.some((agent) => agent.executor === 'custom' && agent.model === model.id)
+          const inUse = customModelInUse(settings, model.id)
           const check = customModelChecks[model.id]
           return <article className="custom-model-card" key={model.id}>
-            <header><span><i>{String(index + 1).padStart(2, '0')}</i><span><b>{model.label || '未命名模型'}</b><small>{model.protocol === 'anthropic-messages' ? 'Anthropic Messages' : 'OpenAI Responses'} · {model.remoteModel || '待填写模型名称'}</small></span></span><div className="custom-model-actions"><button className={`custom-model-probe ${check?.state ?? ''}`} disabled={!customModelIsComplete(model) || check?.state === 'checking'} title={!customModelIsComplete(model) ? '请先完整填写 URL、API Key 和模型名称' : '向远端接口发送最小请求验证连通性'} onClick={() => void probeCustomModel(model)}>{check?.state === 'checking' ? <LoaderCircle className="spin" size={13}/> : <Activity size={13}/>} {check?.state === 'checking' ? '检测中' : '检测连接'}</button><button className="danger-button" disabled={inUse} title={inUse ? '当前有角色正在使用此模型' : '删除自定义模型'} onClick={() => removeCustomModel(model.id)}><Trash2 size={13}/>{inUse ? '使用中' : '删除'}</button></div></header>
+            <header><span><i>{String(index + 1).padStart(2, '0')}</i><span><b>{model.label || '未命名模型'}</b><small>{model.protocol === 'anthropic-messages' ? 'Anthropic Messages' : 'OpenAI Responses'} · {model.remoteModel || '待填写模型名称'}</small></span></span><div className="custom-model-actions"><button className={`custom-model-probe ${check?.state ?? ''}`} disabled={!customModelIsComplete(model) || check?.state === 'checking'} title={!customModelIsComplete(model) ? '请先完整填写 URL、API Key 和模型名称' : '向远端接口发送最小请求验证连通性'} onClick={() => void probeCustomModel(model)}>{check?.state === 'checking' ? <LoaderCircle className="spin" size={13}/> : <Activity size={13}/>} {check?.state === 'checking' ? '检测中' : '检测连接'}</button><button className="danger-button" disabled={inUse} title={inUse ? '当前角色或保存的协作组合正在使用此模型' : '删除自定义模型'} onClick={() => removeCustomModel(model.id)}><Trash2 size={13}/>{inUse ? '使用中' : '删除'}</button></div></header>
             <div className="custom-model-fields">
               <label><span>协议</span><select value={model.protocol} onChange={(event) => { const protocol = event.target.value as 'openai-responses' | 'anthropic-messages'; updateCustomModel(model.id, { protocol, ...(model.baseUrl === 'https://api.openai.com/v1' || model.baseUrl === 'https://api.anthropic.com' ? { baseUrl: protocol === 'openai-responses' ? 'https://api.openai.com/v1' : 'https://api.anthropic.com' } : {}) }) }}><option value="openai-responses">OpenAI Responses</option><option value="anthropic-messages">Anthropic Messages</option></select></label>
               <label><span>显示名称</span><input value={model.label} onChange={(event) => updateCustomModel(model.id, { label: event.target.value })} placeholder="例如：公司内部 GPT" /></label>
@@ -1264,6 +1403,7 @@ function WorkflowView({ settings, capabilities, agentEnvironment, onChange, onDe
 
 
       {(!section || section === 'role-workflow-settings') && <section className="workflow-diagram settings-workflow-settings" id="role-workflow-settings">
+        <WorkflowPresetManager settings={settings} onChange={onChange} notice={notice} />
         <WorkflowOverview settings={settings} onConfigure={(target) => {
           if (target === 'verification') { onSectionChange?.('settings-verification'); return }
           setWorkflowEditor(target); setFocusEditor(true)
@@ -1282,24 +1422,24 @@ function WorkflowView({ settings, capabilities, agentEnvironment, onChange, onDe
           const availableModels = selectableModels(config.executor)
           const modelDefinition = availableModels.find((model) => model.id === config.model)
           const scannedModel = capabilityScan?.models.find((model) => model.kind === config.executor && model.model === config.model)
-          const availableEfforts = scannedModel?.supportedEfforts.length ? scannedModel.supportedEfforts : modelDefinition?.efforts ?? ['low', 'medium', 'high', 'xhigh', 'max']
+          const availableEfforts = scannedModel?.supportedEfforts.length ? scannedModel.supportedEfforts : modelDefinition?.efforts ?? []
           const readiness = modelReadiness(settings, capabilities, capabilityScan, config.executor, config.model)
           const providerSkills = uniqueInvocations(agentEnvironment.skills.filter((skill) => skill.provider === config.executor && skill.enabled))
           return <Fragment key={role}><div className="role-card-wrap">
             <article className={`role-card role-${role}`}>
-              <div className="role-card-head"><span className="role-number">{meta.index}</span><div><small>{meta.eyebrow}</small><div className="role-title-line"><h2>{meta.label}</h2><span className={`role-model-status ${readiness.state}`} title={readiness.detail}><i /><span>{readiness.label}</span></span></div></div><Bot size={21} /></div>
-              <ExecutorPicker label={`${meta.label}执行器`} value={config.executor} customAvailable={selectableModels('custom').length > 0} onChange={(executor) => {
+              <div className="role-card-head"><span className="role-number">{meta.index}</span><div><small>{meta.eyebrow}</small><div className="role-title-line"><h2>{meta.label}</h2><span className={`role-model-status ${readiness.state}`} title={readiness.detail}><i /><span>{readiness.label}</span></span></div></div><ForemanCat size={21} /></div>
+              <ExecutorPicker disabledKinds={Object.keys(settings.models).filter(kind=>!connectorEnabled(settings,kind as ExecutorKind)) as ExecutorKind[]} label={`${meta.label}执行器`} value={config.executor} customAvailable={selectableModels('custom').length > 0} onChange={(executor) => {
                 const first = selectableModels(executor)[0]
                 updateRole(role, { executor, model: first?.id || '', effort: first?.efforts[0] ?? 'medium', skills: [], skillMode: 'auto' })
               }} />
-              <label><span>模型</span><select value={config.model} onChange={(event) => { const model = event.target.value; const definition = availableModels.find((item) => item.id === model); updateRole(role, { model, ...(definition && !definition.efforts.includes(config.effort) ? { effort: definition.efforts[0] } : {}) }) }}>
-                {!availableModels.some((model) => model.id === config.model) && <option value={config.model}>{config.model} · 当前配置</option>}{availableModels.map((model) => { const result = capabilityScan?.models.find((item) => item.kind === config.executor && item.model === model.id); return <option key={model.id} value={model.id}>{model.label}{result ? ` · ${result.availability === 'available' ? '上次检测通过' : result.availability === 'partial' ? '上次部分通过' : '上次检测失败'}` : capabilityScan ? ' · 未检测' : ''}</option> })}
-              </select></label>
-              <label><span>推理强度</span><select value={config.effort} disabled={config.executor === 'zcode' || Boolean(capabilityScan && !availableEfforts.length)} onChange={(event) => updateRole(role, { effort: event.target.value as Effort })}>
-                {!availableEfforts.length && <option value={config.effort}>无可用强度</option>}{availableEfforts.map((effort) => <option value={effort} key={effort}>{effortLabel(effort)}</option>)}
-              </select></label>
+              <label><span>模型</span><ModelPicker label={`${meta.label}模型`} showConnector={false} value={config} options={availableModels.map(definition => {
+                const result=capabilityScan?.models.find(item=>item.kind===config.executor&&item.model===definition.id)
+                return {executor:config.executor,definition,note:result?(result.availability==='available'?'上次检测通过':result.availability==='partial'?'上次部分通过':'上次检测失败'):capabilityScan?'未检测':undefined}
+              })} onSelect={choice => updateRole(role,configForModel(config,choice))}/></label>
+              <label><span>推理强度</span><ModelEffortSelect label={`${meta.label}推理强度`} executor={config.executor} definition={modelDefinition&&{...modelDefinition,efforts:availableEfforts}} value={config.effort} onChange={effort=>updateRole(role,{effort})}/></label>
+              {additionalCliKinds.some(kind => kind === config.executor) && <p className="form-hint">模型、推理设置与 Skill 沿用 {executorLabel(config.executor)} 原生配置；任务开始前实际预检当前连接。</p>}
               {config.executor === 'zcode' && <p className="form-hint">模型、推理选项、Skill 与插件沿用 ZCode 自身配置。实现角色自动执行文件编辑与命令；规划和审核使用只读 plan 模式。</p>}
-              {config.executor !== 'zcode' && <div className="role-skill-controls">
+              {!usesNativeEffort(config.executor) && <div className="role-skill-controls">
                 <div className="role-skill-label"><Puzzle size={12} /><b>专用 Skill</b></div>
                 <div className="skill-mode-tabs"><button className={config.skillMode === 'auto' ? 'selected' : ''} onClick={() => updateRole(role, { skillMode: 'auto' })}>自动匹配</button><button className={config.skillMode === 'explicit' ? 'selected' : ''} onClick={() => updateRole(role, { skillMode: 'explicit' })}>指定必用</button></div>
                 {config.skillMode === 'auto' ? <small>{providerSkills.length} 个可用 Skill，将按任务渐进加载</small> : <div className="skill-picker visible"><div className="skill-picker-head"><span>本角色必须使用</span><b>{config.skills.length} 已选</b></div><div className="skill-options">
@@ -1321,7 +1461,9 @@ function WorkflowView({ settings, capabilities, agentEnvironment, onChange, onDe
   )
 }
 
-export function AppSettingsView({ section = 'settings-connectors', onSectionChange, settings, capabilities, agentEnvironment, onChange, onRefreshEnvironment, onDesktop, onProbeMemory, onSetupTencentDb, tencentDbSetupResult, memoryHealth, notice, busy }: {
+export function AppSettingsView({ onPersist, section = 'role-workflow-settings', onSectionChange, initialConnector, onStartOnboarding, settings, capabilities, agentEnvironment, onChange, onRefreshEnvironment, onDesktop, onProbeMemory, onSetupTencentDb, tencentDbSetupResult, memoryHealth, notice, busy }: {
+  onPersist?:(settings:AppSettings)=>Promise<void>
+  initialConnector?: ExecutorKind; onStartOnboarding?: () => void
   section?: SettingsSection; onSectionChange?: (section: SettingsSection) => void
   settings: AppSettings; capabilities: ExecutorCapability[]; agentEnvironment: AgentEnvironment; onChange: (settings: AppSettings) => void
   onRefreshEnvironment: () => void | Promise<void>; onDesktop: (kind: ExecutorKind) => void; onProbeMemory: () => void; onSetupTencentDb: () => void
@@ -1329,13 +1471,22 @@ export function AppSettingsView({ section = 'settings-connectors', onSectionChan
 }) {
   const contentRef = useRef<HTMLDivElement>(null)
   useEffect(() => { if (contentRef.current) contentRef.current.scrollTop = 0 }, [section])
+  const [settingsQuery,setSettingsQuery]=useState('')
+  const [settingsSearchOpen,setSettingsSearchOpen]=useState(false)
+  const settingsSearchRef=useRef<HTMLDivElement>(null)
+  const visibleGroups=settingsGroups.filter(item=>`${item.label} ${item.description}`.toLocaleLowerCase().includes(settingsQuery.trim().toLocaleLowerCase()))
   const group = settingsGroups.find((group) => group.id === section)!
-  return <div className="page app-settings-page">
-    <div className="page-command-bar"><div><span className="page-command-icon"><Settings2 size={17} /></span><span><b>设置</b><small>连接器、角色、验证与记忆</small></span></div></div>
-    <div className="settings-layout"><nav className="settings-group-nav" aria-label="设置分组">{settingsGroups.map((item) => <button key={item.id} aria-current={section === item.id ? 'page' : undefined} onClick={() => onSectionChange?.(item.id)}><b>{item.label}</b><small>{item.description}</small></button>)}</nav>
-    <div className="settings-content" ref={contentRef} role="region" aria-label={group.label}>
-      <div className="settings-content-heading"><span><h1>{group.label}</h1><p>{group.description}</p></span>{section !== 'settings-connectors' && <span className="auto-save-status" role="status">{notice || '修改后自动保存'}</span>}</div>
-    <WorkflowView settings={settings} capabilities={capabilities} agentEnvironment={agentEnvironment} onChange={onChange} onDesktop={onDesktop} notice={notice} onRefreshEnvironment={onRefreshEnvironment} section={section} onSectionChange={onSectionChange} />
+  return <div className="page app-settings-page" ref={contentRef}>
+    <div className="settings-page-inner">
+      <header className="settings-page-heading"><div><h1>设置</h1><p>共享用户偏好，作为新任务的默认配置。</p></div>
+        <div ref={settingsSearchRef} className="settings-search-wrap" onFocus={()=>setSettingsSearchOpen(true)} onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))setSettingsSearchOpen(false)}} onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();setSettingsQuery('');setSettingsSearchOpen(false);settingsSearchRef.current?.querySelector('input')?.focus()}}}><label className="ide-settings-search"><Search size={15}/><input type="search" aria-label="搜索设置分类" placeholder="搜索设置…" value={settingsQuery} onChange={event=>{setSettingsQuery(event.target.value);setSettingsSearchOpen(true)}} onKeyDown={event=>{if(event.key==='ArrowDown'&&visibleGroups.length){event.preventDefault();settingsSearchRef.current?.querySelector<HTMLButtonElement>('.ide-settings-results button')?.focus()}else if(event.key==='Enter'&&visibleGroups.length&&settingsQuery.trim()){event.preventDefault();onSectionChange?.(visibleGroups[0].id);setSettingsQuery('');setSettingsSearchOpen(false)}}}/></label>
+          {settingsSearchOpen&&settingsQuery.trim()&&<div className="ide-settings-results" role="group" aria-label="设置搜索结果">{visibleGroups.length?visibleGroups.map(item=><button key={item.id} onClick={()=>{onSectionChange?.(item.id);setSettingsQuery('');setSettingsSearchOpen(false);settingsSearchRef.current?.querySelector('input')?.focus()}}>{item.label}<ChevronRight size={13}/></button>):<p role="status">没有匹配的设置分类</p>}</div>}
+        </div>
+      </header>
+      <nav className="settings-group-nav" aria-label="设置分组">{settingsGroups.map((item) => <button key={item.id} aria-current={section === item.id ? 'page' : undefined} title={item.description} onClick={() => onSectionChange?.(item.id)}>{item.label}</button>)}</nav>
+    <div className="settings-content" role="region" aria-label={group.label}>
+      {section!=='settings-connectors'&&<div className="settings-content-heading"><span><h2>{group.label}</h2><p>{group.description}</p></span><span className="auto-save-status" role="status">{notice || '修改后自动保存'}</span></div>}
+    {section==='settings-connectors'?<div className="settings-connector-link"><p>账号、模型、客户端更新与历史导入在独立连接器页面管理。</p><button className="primary" onClick={()=>onSectionChange?.('settings-connectors')}><Plug size={15}/>打开连接器页面</button></div>:<WorkflowView settings={settings} onPersist={onPersist} onStartOnboarding={onStartOnboarding} capabilities={capabilities} agentEnvironment={agentEnvironment} onChange={onChange} onDesktop={onDesktop} notice={notice} onRefreshEnvironment={onRefreshEnvironment} section={section} onSectionChange={onSectionChange} initialConnector={initialConnector} />}
     {section === 'settings-verification' && <section className="verification-settings" id="settings-verification">
       <div className="memory-settings-head"><ShieldCheck size={18} /><div><b>独立验证门禁默认值</b><span>留空命令时自动发现 package.json 中的 lint、typecheck、test、build。</span></div></div>
       <div className="settings-section-body verification-body">
@@ -1347,7 +1498,7 @@ export function AppSettingsView({ section = 'settings-connectors', onSectionChan
       </div>
     </section>}
     {section === 'settings-approvals' && <section className="verification-settings approval-settings" id="settings-approvals">
-      <div className="memory-settings-head"><ShieldCheck size={18} /><div><b>人工批准与“替我批准”</b><span>低于置信度阈值时始终停下来请求人工确认；开关关闭时每次都由你批准。</span></div></div>
+      <div className="memory-settings-head"><ShieldCheck size={18} /><div><b>人工批准与“替我批准”</b><span>置信度是模型自评，不代表成功率。自动交付还要求独立验证通过且无主要问题；严格流程始终由你批准。</span></div></div>
       <div className="approval-policy-grid">{(['planner', 'reviewer'] as const).map((key) => <article key={key}><label className="toggle-row"><span><b>{key === 'planner' ? '规划替我批准' : '审核替我批准'}</b><small>{key === 'planner' ? '保存合同并直接进入执行' : '确认审核结论并进入交付或返工'}</small></span><input type="checkbox" checked={settings.approvals[key].autoApprove} onChange={(event) => onChange({ ...settings, approvals: { ...settings.approvals, [key]: { ...settings.approvals[key], autoApprove: event.target.checked } } })} /><i aria-hidden="true" /></label><label className="confidence-field"><span>最低置信度</span><input type="range" min="0.5" max="1" step="0.05" value={settings.approvals[key].minConfidence} onChange={(event) => onChange({ ...settings, approvals: { ...settings.approvals, [key]: { ...settings.approvals[key], minConfidence: Number(event.target.value) } } })} /><b>{Math.round(settings.approvals[key].minConfidence * 100)}%</b></label></article>)}</div>
     </section>}
     {section === 'settings-memory' && <MemoryConfiguration settings={settings} health={memoryHealth} setupResult={tencentDbSetupResult} busy={busy} onChange={onChange} onProbe={onProbeMemory} onSetup={onSetupTencentDb} />}
@@ -1356,21 +1507,42 @@ export function AppSettingsView({ section = 'settings-connectors', onSectionChan
 }
 
 function ApprovalPanel({ run, busy, onMinimize, onCommand }: { run: RunSummary; busy?: string; onMinimize: () => void; onCommand: (command: RunCommand) => void }) {
+  const [acceptSkippedVerification, setAcceptSkippedVerification] = useState(false)
+  useEffect(() => setAcceptSkippedVerification(false), [run.id, run.status, run.verification?.completedAt, run.reviewHistory?.length])
   const [feedback, setFeedback] = useState('')
   const [draft, setDraft] = useState(run.contract)
+  const dialogRef = useRef<HTMLDialogElement>(null)
   useEffect(() => { setDraft(run.contract); setFeedback('') }, [run.id, run.status, run.contract])
   const isPlan = run.status === 'awaiting_approval'
+  const preview = useVerificationPreview(run.id, run.contract, isPlan)
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) return
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    dialog.showModal()
+    const initial = dialog.querySelector<HTMLTextAreaElement>('textarea') ?? dialog.querySelector<HTMLButtonElement>('button')
+    initial?.focus()
+    return () => {
+      dialog.close()
+      const trigger = document.querySelector<HTMLButtonElement>('.approval-banner button')
+      const fallback = document.querySelector<HTMLButtonElement>('.workspace-tab[aria-selected="true"]')
+      if (trigger) trigger.focus()
+      else if (previous?.isConnected && previous !== document.body && !dialog.contains(previous)) previous.focus()
+      else fallback?.focus()
+    }
+  }, [run.id, run.status])
   const updateStep = (index: number, value: string) => draft && setDraft({ ...draft, steps: draft.steps.map((step, stepIndex) => stepIndex === index ? { ...step, description: value } : step) })
-  return <div className="approval-scrim" role="presentation"><section className="approval-panel" role="dialog" aria-modal="true" aria-label={isPlan ? '批准规划' : '批准审核'}>
-    <header><span><ShieldCheck size={19} /><span><small>{isPlan ? 'PLAN APPROVAL · 规划批准' : 'REVIEW APPROVAL · 审核批准'}</small><b>{isPlan ? '确认执行合同' : '确认审核结论'}</b></span></span><button className="quiet-button" onClick={onMinimize}>缩小到右侧</button></header>
+  return <dialog ref={dialogRef} className="approval-dialog" aria-label={isPlan ? '批准规划' : '批准审核'} onKeyDown={cycleDialogFocus} onCancel={(event) => { event.preventDefault(); onMinimize() }}><section className="approval-panel">
+    <header><span><ShieldCheck size={19} /><span><small>{isPlan ? 'PLAN APPROVAL · 规划批准' : 'REVIEW APPROVAL · 审核批准'}</small><b>{isPlan ? '确认执行合同' : '确认审核结论'}</b></span></span><button className="quiet-button" autoFocus={!isPlan} onClick={onMinimize}>返回任务</button></header>
     <div className="approval-panel-body">{isPlan && draft ? <>
-      <label><span>计划摘要</span><textarea value={draft.summary} onChange={(event) => setDraft({ ...draft, summary: event.target.value })} /></label>
+      <label><span>计划摘要</span><textarea autoFocus value={draft.summary} onChange={(event) => setDraft({ ...draft, summary: event.target.value })} /></label>
       <div className="approval-step-list">{draft.steps.map((step, index) => <label key={step.id}><span><b>{String(index + 1).padStart(2, '0')} · {step.title}</b><small>{step.acceptanceCriteria.join('；')}</small></span><textarea value={step.description} onChange={(event) => updateStep(index, event.target.value)} /></label>)}</div>
-    </> : <div className="review-decision-card"><span className={`review-verdict ${run.reviewDecision?.verdict}`}>{run.reviewDecision?.verdict}</span><h3>{run.reviewDecision?.summary}</h3><p>审核置信度 {Math.round((run.reviewDecision?.confidence ?? 0) * 100)}% · 独立验证 {run.verification?.status ?? '未知'}</p>{run.reviewDecision?.findings.map((finding) => <article key={`${finding.severity}-${finding.title}`}><b>{finding.title}</b><span>{finding.requiredChange}</span></article>)}</div>}
+      {preview.plan ? <VerificationCommandPreview plan={preview.plan} /> : preview.error ? <div className="verification-plan-warning" role="alert"><p>无法预览验证命令：{preview.error}</p><button className="quiet-button" onClick={preview.reload}>重新预览</button></div> : <p role="status">正在解析验证命令…</p>}
+    </> : <div className="review-decision-card"><span className={`review-verdict ${run.reviewDecision?.verdict}`}>{run.reviewDecision?.verdict}</span><h3>{run.reviewDecision?.summary}</h3><p>审核模型自评 {Math.round((run.reviewDecision?.confidence ?? 0) * 100)}% · 独立验证 {run.verification?.status ?? '未知'}</p>{run.reviewDecision?.findings.map((finding) => <article key={`${finding.severity}-${finding.title}`}><b>{finding.title}</b><span>{finding.requiredChange}</span></article>)}<ReviewDeliveryGate run={run} accepted={acceptSkippedVerification} busy={Boolean(busy)} onAccept={setAcceptSkippedVerification} onReverify={() => onCommand({ type: 'reverify' })} /></div>}
       <label className="approval-feedback"><span>补充意见（可选）</span><textarea value={feedback} onChange={(event) => setFeedback(event.target.value)} placeholder={isPlan ? '批准后交给执行者的补充要求；重做规划时必须填写。' : '确认交付或返工时附带给后续步骤的意见。'} /></label>
     </div>
-    <footer>{isPlan ? <><button className="quiet-button" disabled={!feedback.trim() || Boolean(busy)} onClick={() => onCommand({ type: 'replan', feedback })}><RotateCcw size={14} />带意见重做规划</button><button className="primary" disabled={!draft || Boolean(busy)} onClick={() => draft && onCommand({ type: 'approve_plan', contract: draft, feedback })}><Check size={15} />保存并批准</button></> : <><button className="quiet-button" disabled={Boolean(busy)} onClick={() => onCommand({ type: 'request_changes', feedback: feedback || run.reviewDecision?.summary || '请根据审核结论返工' })}><RotateCcw size={14} />确认并返工</button><button className="primary" disabled={run.reviewDecision?.verdict !== 'approved' || run.verification?.status === 'failed' || Boolean(busy)} onClick={() => onCommand({ type: 'approve_review', feedback })}><Check size={15} />批准并进入交付</button></>}</footer>
-  </section></div>
+    <footer>{isPlan ? <><button className="quiet-button" disabled={!feedback.trim() || Boolean(busy)} onClick={() => onCommand({ type: 'replan', feedback })}><RotateCcw size={14} />带意见重做规划</button><button className="primary" disabled={!draft || !preview.plan || Boolean(busy)} onClick={() => draft && onCommand({ type: 'approve_plan', contract: draft, feedback })}><Check size={15} />保存并批准</button></> : <><button className="quiet-button" disabled={Boolean(busy)} onClick={() => onCommand({ type: 'request_changes', feedback: feedback || run.reviewDecision?.summary || '请根据审核结论返工' })}><RotateCcw size={14} />确认并返工</button><button className="primary" disabled={reviewDeliveryBlockers(run, acceptSkippedVerification).length > 0 || Boolean(busy)} onClick={() => onCommand({ type: 'approve_review', feedback, acceptSkippedVerification })}><Check size={15} />批准并进入交付</button></>}</footer>
+  </section></dialog>
 }
 
 function ContractEditor({ contract, busy, onSave }: { contract: import('../../shared/contracts').ExecutionContract; busy: boolean; onSave: (contract: import('../../shared/contracts').ExecutionContract) => void }) {
@@ -1380,8 +1552,8 @@ function ContractEditor({ contract, busy, onSave }: { contract: import('../../sh
   return <section className="contract-editor"><div className="contract-head"><div><b>执行合同</b><span>编辑内容并逐步批准；所有步骤批准后才能执行。</span></div><button className="quiet-button" disabled={busy} onClick={() => onSave(draft)}><Save size={13} />保存合同</button></div>
     <label><span>合同摘要</span><textarea value={draft.summary} onChange={(event) => setDraft({ ...draft, summary: event.target.value })} /></label>
     <div className="contract-steps">{draft.steps.map((step, index) => <article key={step.id} className={step.status === 'approved' ? 'approved' : ''}>
-      <div className="contract-step-head"><small>{String(index + 1).padStart(2, '0')}</small><input value={step.title} onChange={(event) => updateStep(index, { title: event.target.value })} /><button className={step.status === 'approved' ? 'merge-button' : 'quiet-button'} onClick={() => updateStep(index, { status: step.status === 'approved' ? 'pending' : 'approved' })}>{step.status === 'approved' ? <><Check size={12} />已批准</> : '批准此步'}</button></div>
-      <textarea value={step.description} onChange={(event) => updateStep(index, { description: event.target.value })} />
+      <div className="contract-step-head"><small>{String(index + 1).padStart(2, '0')}</small><input aria-label={`步骤 ${index+1} 标题`} value={step.title} onChange={(event) => updateStep(index, { title: event.target.value })} /><button className={step.status === 'approved' ? 'merge-button' : 'quiet-button'} onClick={() => updateStep(index, { status: step.status === 'approved' ? 'pending' : 'approved' })}>{step.status === 'approved' ? <><Check size={12} />已批准</> : '批准此步'}</button></div>
+      <textarea aria-label={`步骤 ${index+1} 描述`} value={step.description} onChange={(event) => updateStep(index, { description: event.target.value })} />
       <label><span>验收标准（每行一条）</span><textarea value={step.acceptanceCriteria.join('\n')} onChange={(event) => updateStep(index, { acceptanceCriteria: lines(event.target.value) })} /></label>
       <label><span>步骤 ID：{step.id} · 依赖步骤 ID（每行一个；清空表示独立）</span><textarea value={(step.dependsOn ?? draft.steps.slice(0, index).map((item) => item.id)).join('\n')} onChange={(event) => updateStep(index, { dependsOn: lines(event.target.value) })} /></label>
       <label><span>允许修改的文件或目录（每行一个；留空将独占执行）</span><textarea value={step.files.join('\n')} onChange={(event) => updateStep(index, { files: lines(event.target.value) })} /></label>
@@ -1391,68 +1563,11 @@ function ContractEditor({ contract, busy, onSave }: { contract: import('../../sh
 }
 
 function VerificationPanel({ report }: { report: import('../../shared/contracts').VerificationReport }) {
-  return <section className={`verification-panel ${report.status}`}><div className="diff-heading"><span><ShieldCheck size={15} />独立验证证据 · {report.workspaceFingerprint.slice(0, 12)}</span><b>{report.status.toUpperCase()}</b></div>{report.checks.length === 0 && <div className="verification-check"><span className="health-off" /><b>未发现可执行门禁</b><small>由 Reviewer 评估风险</small></div>}{report.checks.map((check) => <div className="verification-check" key={check.command}><span className={check.passed ? 'health-ok' : 'health-off'} /><b>{check.command}</b><small>exit {check.exitCode ?? '—'} · {check.durationMs}ms</small></div>)}</section>
+  return <section className={`verification-panel ${report.status}`}><div className="diff-heading"><span><ShieldCheck size={15} />独立验证证据 · {report.workspaceFingerprint.slice(0, 12)}</span><b>{verificationStatusLabel(report.status)}</b></div>{report.checks.length === 0 && <div className="verification-check"><span className="health-off" /><b>{emptyVerificationMessage(report)}</b><small>{report.status === 'skipped' ? '由审核者评估风险' : '以保存的验证证据与日志为准'}</small></div>}{report.checks.map((check) => <div className="verification-check" key={check.command}><span className={check.passed ? 'health-ok' : 'health-off'} /><b>{check.command}</b><small>exit {check.exitCode ?? '—'} · {check.durationMs}ms</small></div>)}<VerificationExclusions plan={report.commandPlan} />{!report.commandPlan && <p className="form-hint">此历史记录未保存命令筛选详情。</p>}</section>
 }
 
 function lines(value: string): string[] { return value.split('\n').map((line) => line.trim()).filter(Boolean) }
 
-function MemoryView({ entries, runs, activeWorkspace, stats, health, busy, onRefresh, onDecide, onCurate, onForget }: {
-  entries: MemoryEntry[]; runs: RunSummary[]; activeWorkspace: string; stats: MemoryStats; health?: MemoryProviderHealth; busy?: string
-  onRefresh: () => void; onDecide: (id: string, decision: 'approve' | 'reject') => Promise<boolean>; onCurate: (input: import('../../shared/contracts').MemoryCurationInput) => Promise<boolean>; onForget: (id: string) => void
-}) {
-  const [curating, setCurating] = useState<MemoryEntry[] | null>(null)
-  const [preview, setPreview] = useState<MemoryEntry | null>(null)
-  const [projectFilter, setProjectFilter] = useState(activeWorkspace || 'all')
-  const [taskFilter, setTaskFilter] = useState('all')
-  const [statusFilter, setStatusFilter] = useState('candidate')
-  useEffect(() => { setProjectFilter(activeWorkspace || 'all'); setTaskFilter('all') }, [activeWorkspace])
-  const runIndex = useMemo(() => new Map(runs.map((run) => [run.id, run])), [runs])
-  const projectOptions = useMemo(() => [...new Set([activeWorkspace, ...entries.map((entry) => entry.workspace)].filter(Boolean))], [activeWorkspace, entries])
-  const projectEntries = projectFilter === 'all' ? entries : entries.filter((entry) => entry.workspace === projectFilter)
-  const sourceTasks = [...new Set(projectEntries.map((entry) => entry.sourceRunId ?? 'manual'))]
-  const visibleEntries = entries.filter((entry) => {
-    const source = entry.sourceRunId ?? 'manual'
-    const projectMatches = projectFilter === 'all' || projectFilter === entry.workspace
-    const taskMatches = taskFilter === 'all' || taskFilter === source
-    const statusMatches = statusFilter === 'all' || (statusFilter === 'stale'
-      ? ['superseded', 'needs_revalidation', 'expired'].includes(entry.status)
-      : entry.status === statusFilter)
-    return projectMatches && taskMatches && statusMatches
-  })
-  const projectGroups = [...visibleEntries.reduce((groups, entry) => {
-    groups.set(entry.workspace, [...(groups.get(entry.workspace) ?? []), entry])
-    return groups
-  }, new Map<string, MemoryEntry[]>())]
-
-  return <div className="page memory-page">
-    <div className="page-command-bar"><div><span className="page-command-icon"><Brain size={17} /></span><span><b>记忆治理</b><small>按来源整理、评审与复用项目经验</small></span></div><button className="quiet-button" onClick={onRefresh}><RefreshCw size={14} />刷新记忆</button></div>
-    <div className="memory-metrics"><div><b>{stats.candidate}</b><span>等待审核</span></div><div><b>{stats.approved}</b><span>已批准</span></div><div><b>{stats.stale}</b><span>已失效</span></div><div className={health?.ok ? 'healthy' : 'unhealthy'}><ShieldCheck size={17} /><span>{health?.message ?? '检测中…'}</span></div></div>
-    <section className="memory-organizer" aria-label="按任务整理记忆">
-      <div className="memory-organizer-title"><FolderGit2 size={16} /><span><b>任务归档</b><small>先提炼可复用经验，再逐条预览批准；一次性验收要求留在任务记录中</small></span></div>
-      <label className="memory-project-filter"><span>项目</span><select value={projectFilter} onChange={(event) => { setProjectFilter(event.target.value); setTaskFilter('all') }}><option value="all">全部项目（{projectOptions.length}）</option>{projectOptions.map((workspace) => <option value={workspace} key={workspace}>{workspaceName(workspace)}</option>)}</select></label>
-      <label className="memory-task-filter"><span>来源任务</span><select value={taskFilter} onChange={(event) => setTaskFilter(event.target.value)}><option value="all">全部任务（{sourceTasks.length}）</option>{sourceTasks.map((source) => <option value={source} key={source}>{source === 'manual' ? '手动与外部记忆' : runIndex.get(source)?.title ?? `来源任务已删除 · ${source.slice(0, 8)}`}</option>)}</select></label>
-      <label className="memory-status-filter"><span>治理状态</span><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="all">全部状态</option><option value="candidate">等待审核</option><option value="approved">已批准</option><option value="stale">已失效</option><option value="rejected">已拒绝</option></select></label>
-    </section>
-    <div className="memory-project-groups">{entries.length === 0 ? <div className="memory-empty"><Brain size={28} /><b>还没有长期记忆</b><span>任务合并后，只从评审中提炼经验；没有可复用发现时不生成候选。</span></div> : projectGroups.length === 0 ? <div className="memory-empty"><Brain size={28} /><b>没有符合筛选条件的记忆</b><span>更换项目、来源任务或治理状态后重试。</span></div> : projectGroups.map(([workspace, projectMemories]) => {
-      const taskGroups = [...projectMemories.reduce((groups, entry) => { const source = entry.sourceRunId ?? 'manual'; groups.set(source, [...(groups.get(source) ?? []), entry]); return groups }, new Map<string, MemoryEntry[]>())]
-      return <section className="memory-project-group" key={workspace}><header><FolderGit2 size={16} /><span><b>{workspaceName(workspace)}</b><small title={workspace}>{workspace}</small></span><em>{projectMemories.length} 条记忆</em></header><div className="memory-task-groups">{taskGroups.map(([source, groupEntries]) => {
-        const sourceRun = source === 'manual' ? undefined : runIndex.get(source)
-        return <details className="memory-task-group" key={source} open>
-        <summary><span><ChevronDown size={15} /><span><b>{source === 'manual' ? '手动与外部记忆' : sourceRun?.title ?? '来源任务已删除'}</b><small>{source === 'manual' ? '无本地任务绑定' : sourceRun ? `${runStatusLabel(sourceRun)} · ${formatDate(sourceRun.updatedAt)}` : `任务 ID ${source.slice(0, 12)}`}</small></span></span><em>{groupEntries.length} 条记忆</em></summary>
-        {groupEntries.some((entry) => entry.status === 'candidate') && <div className="memory-curation-bar"><span>{groupEntries.filter((entry) => entry.status === 'candidate').length} 条待审候选 · 同类内容可以合并，原记录仍保留。</span><button className="quiet-button" disabled={Boolean(busy)} onClick={() => setCurating(groupEntries.filter((entry) => entry.status === 'candidate'))}>整理候选</button></div>}
-        <details className="memory-entry-details" open={groupEntries.length <= 3}><summary>查看完整内容与逐条操作（{groupEntries.length} 条）</summary><div className="memory-list">{groupEntries.map((entry) => <article className="memory-card" key={entry.id}>
-          <div className="memory-card-head"><div><span className={`memory-status ${entry.status}`}>{memoryStatusLabel(entry.status)}</span><small>{memoryKindLabel(entry.kind)}</small></div><time>{new Date(entry.updatedAt).toLocaleString('zh-CN')}</time></div>
-          <h2>{entry.title}</h2><p>{entry.content}</p>
-          <div className="memory-source"><span>commit {entry.sourceCommit?.slice(0, 10) ?? 'manual'}</span><span title={entry.sourceFiles.join('\n')}>{entry.sourceFiles.length ? `${entry.sourceFiles.slice(0, 2).join(', ')}${entry.sourceFiles.length > 2 ? ` +${entry.sourceFiles.length - 2}` : ''}` : '无文件绑定'}</span><span>置信度 {Math.round(entry.confidence * 100)}%</span><span>召回 {entry.usageCount} 次</span></div>
-          <div className="memory-actions">{entry.status === 'candidate' && <><button className="memory-approve-button" disabled={Boolean(busy)} onClick={() => needsMemoryCuration(entry) ? setCurating([entry]) : setPreview(entry)}><Check size={13} />{needsMemoryCuration(entry) ? '整理后批准' : '预览并批准'}</button><button className="memory-reject-button" disabled={Boolean(busy)} onClick={() => onDecide(entry.id, 'reject')}><X size={13} />拒绝</button></>}<button className="danger-button memory-delete-button" disabled={Boolean(busy)} onClick={() => onForget(entry.id)}><Trash2 size={13} />删除</button></div>
-        </article>)}</div></details>
-      </details>
-      })}</div></section>
-    })}</div>
-    {curating && <MemoryCurationDialog entries={curating} busy={busy} onClose={() => setCurating(null)} onSave={onCurate} />}
-    {preview && <MemoryApprovalDialog entry={preview} busy={busy} onClose={() => setPreview(null)} onApprove={() => onDecide(preview.id, 'approve')} />}
-  </div>
-}
 
 function MemoryConfiguration({ settings, health, setupResult, busy, onChange, onProbe, onSetup }: {
   settings: AppSettings; health?: MemoryProviderHealth; setupResult?: TencentDbSetupResult; busy?: string
@@ -1503,26 +1618,6 @@ function Artifact({ title, content }: { title: string; content?: string }) {
   return <div className="artifact"><div className="panel-title">{title}</div><div className="artifact-copy">{content || '尚未生成'}</div></div>
 }
 
-function DiffPanel({ inspection, loading }: { inspection: WorkspaceInspection | null; loading: boolean }) {
-  return <div className="diff-panel">
-    <div className="diff-heading">
-      <span><FileDiff size={15} />变更 Diff</span>
-      {inspection && <div className="diff-metrics"><b>{inspection.filesChanged} 文件</b><i>+{inspection.additions}</i><em>-{inspection.deletions}</em></div>}
-    </div>
-    {loading ? <div className="diff-empty"><LoaderCircle className="spin" size={18} />正在读取变更…</div>
-      : !inspection ? <div className="diff-empty">任务进入等待批准或结束状态后，将在这里显示隔离 worktree 的变更。</div>
-      : inspection.diff ? <pre className="diff-code">{inspection.diff.split('\n').map((line, index) => <DiffLine key={index} line={line} />)}</pre>
-      : <div className="diff-empty">当前 worktree 没有文件变更。</div>}
-  </div>
-}
-
-function DiffLine({ line }: { line: string }) {
-  const kind = line.startsWith('+') && !line.startsWith('+++') ? 'added'
-    : line.startsWith('-') && !line.startsWith('---') ? 'removed'
-    : line.startsWith('@@') ? 'hunk' : line.startsWith('diff ') ? 'file' : ''
-  return <span className={kind}>{line || ' '}{'\n'}</span>
-}
-
 function compactCapabilityMessage(message?: string): string {
   if (!message) return '当前显示默认候选能力，尚未调用远程 API 验证。'
   const cleaned = message.replace(/\u001b\[[0-?]*[ -/]*[@-~]/g, '').replace(/\s+/g, ' ').trim()
@@ -1536,13 +1631,6 @@ function compactCapabilityMessage(message?: string): string {
   return readable.length > 150 ? `${readable.slice(0, 147)}…` : readable
 }
 
-function memoryStatusLabel(status: MemoryEntry['status']): string {
-  return ({ candidate: '等待审核', approved: '已批准', rejected: '已拒绝', superseded: '已替代', needs_revalidation: '待复验', expired: '已过期' })[status]
-}
-
-function memoryKindLabel(kind: MemoryEntry['kind']): string {
-  return ({ fact: '事实', decision: '决策', lesson: '经验', procedure: '流程', constraint: '约束' })[kind]
-}
 
 function workspaceName(workspace: string): string {
   const normalized = workspace.replace(/[\\/]+$/, '')

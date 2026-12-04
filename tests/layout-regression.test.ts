@@ -1,10 +1,15 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { RunDetailTabs } from '../src/renderer/src/run-detail-tabs'
+import { ForemanBrand } from '../src/renderer/src/foreman-brand'
 
 const app = readFileSync(new URL('../src/renderer/src/App.tsx', import.meta.url), 'utf8')
 const styles = readFileSync(new URL('../src/renderer/src/styles.css', import.meta.url), 'utf8')
 const html = readFileSync(new URL('../src/renderer/index.html', import.meta.url), 'utf8')
 const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8')
+const statusbar = readFileSync(new URL('../src/renderer/src/status-bar.tsx', import.meta.url), 'utf8')
 
 describe('renderer layout contracts', () => {
   it('uses native window materials and a complete liquid-glass token system', () => {
@@ -23,12 +28,13 @@ describe('renderer layout contracts', () => {
     expect(html).toContain("style-src 'self' 'unsafe-inline'")
     expect(html).toContain("script-src 'self';")
   })
-  it('uses a readable shared interface text scale and keeps terminal access in the top bar', () => {
-    expect(styles).toContain('--font-md: 13px')
+  it('uses a readable shared interface text scale and keeps terminal access in the status bar', () => {
+    expect(styles).toContain('--font-md: 14px')
     expect(styles).toContain('font-size: var(--font-md)')
     const topbarSource = app.slice(app.indexOf('<header className="topbar">'), app.indexOf('</header>'))
-    const sidebarSource = app.slice(app.indexOf('<aside className="sidebar">'), app.indexOf('</aside>'))
-    expect(topbarSource).toContain('打开命令行')
+    const sidebarSource = readFileSync(new URL('../src/renderer/src/task-command-sidebar.tsx', import.meta.url), 'utf8')
+    expect(topbarSource).not.toContain('打开命令行')
+    expect(statusbar).toContain('打开命令行')
     expect(sidebarSource).not.toContain('打开命令行')
   })
 
@@ -47,29 +53,29 @@ describe('renderer layout contracts', () => {
 
   it('keeps new-task and existing-task panels separate behind persistent tabs', () => {
     const workbenchSource = app.slice(app.indexOf('function Workbench'), app.indexOf('function DeliveryGuidePanel'))
-    expect(workbenchSource).toContain('<WorkspaceTabs')
+    expect(app.slice(0, app.indexOf('function Workbench'))).toContain('<WorkspaceTabs')
     expect(workbenchSource).toContain("props.active === 'run' ? selected ? runContent")
     expect(workbenchSource).toContain("runTab === 'delivery' && deliveryContent")
     expect(workbenchSource).not.toContain('workbench-inspector')
-    expect(workbenchSource).toContain('<TaskProgress run={selected}')
+    expect(workbenchSource).toContain('<RunFocus key={selected.id} run={selected}')
     expect(styles).toMatch(/\.workbench-document-body\s*\{[^}]*overflow:auto/)
   })
 
   it('shows complete recent task names instead of truncating them', () => {
-    const sidebarSource = app.slice(app.indexOf('<aside className="sidebar">'), app.indexOf('</aside>'))
+    const sidebarSource = readFileSync(new URL('../src/renderer/src/task-command-sidebar.tsx', import.meta.url), 'utf8')
     expect(sidebarSource).toContain('title={run.title}')
     expect(styles).toMatch(/\.run-item b\s*\{[^}]*overflow:visible[^}]*white-space:normal[^}]*overflow-wrap:anywhere/)
     expect(styles).toMatch(/\.sidebar-section\s*\{[^}]*overflow-y:auto/)
     expect(styles).toMatch(/\.sidebar::before\s*\{[^}]*content:none/)
     expect(styles).toMatch(/\.sidebar-section\s*\{[^}]*margin:16px 3px 20px[^}]*flex:0 1 auto[^}]*max-height:42vh/)
     expect(styles).toMatch(/\.runtime-health\s*\{[^}]*margin:auto 3px 14px[^}]*flex:none/)
-    expect(app).toContain('className="branch-badge" title={selected.branch}')
-    expect(styles).toMatch(/\.run-card \.branch-badge\s*\{[^}]*white-space:normal[^}]*overflow-wrap:anywhere/)
+    expect(app).toContain('onBranches={openBranches}')
+    expect(app).toContain('selected?.branch || repository.branch')
     expect(styles).toMatch(/\.inspector-toolbar \.delivery-location small\s*\{[^}]*max-height:none[^}]*overflow:visible/)
     expect(app).toContain('className="composer-submit"')
-    expect(styles).toMatch(/\.composer-submit > \.primary\s*\{[^}]*border-radius:12px[^}]*linear-gradient\(145deg,#716de5,#5854ce\)/)
-    expect(app).toContain('aria-label="项目与交付详情"')
-    expect(app).toContain('PR 与 CI/CD')
+    expect(styles).toMatch(/\.composer-submit > \.primary\s*\{[^}]*border-radius:12px[^}]*background:var\(--surface\)/)
+    expect(app).toContain('<RepositoryActivity repository={repository}')
+    expect(app).not.toContain('aria-label="项目详情与切换"')
     expect(styles).toMatch(/\.repository-tabs\s*\{[^}]*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/)
     expect(app).toContain('aria-label="任务运行方式"')
     expect(app).toContain("taskMode === 'goal'")
@@ -87,8 +93,15 @@ describe('renderer layout contracts', () => {
     expect(styles).toMatch(/\.repository-rail-summary small\s*\{[^}]*font-size:var\(--font-xs\)/)
   })
 
-  it('uses the line-art black cat identity in the desktop shell', () => {
-    expect(app).toContain("./assets/foreman-line-cat-icon.png")
+  it('uses a scalable cat identity and keeps branding out of the workspace sidebar', () => {
+    const brand = renderToStaticMarkup(createElement(ForemanBrand, { name: 'Model Foreman' }))
+    expect(brand).toContain('class="foreman-cat"')
+    expect(brand).toContain('viewBox="0 0 48 48"')
+    expect(brand).toContain('aria-hidden="true"')
+    expect(brand).toContain('<b>Model Foreman</b>')
+    for (const sidebar of ['task-command-sidebar', 'project-workspace-sidebar']) {
+      expect(readFileSync(new URL(`../src/renderer/src/${sidebar}.tsx`, import.meta.url), 'utf8')).not.toContain('<ForemanBrand')
+    }
   })
 
   it('opens directly into the task-first workbench without a launch animation', () => {
@@ -133,7 +146,7 @@ describe('renderer layout contracts', () => {
   it('places operational defaults in settings and governance in memory', () => {
     const workflowSource = app.slice(app.indexOf('function WorkflowView'), app.indexOf('function AppSettingsView'))
     const settingsSource = app.slice(app.indexOf('function AppSettingsView'), app.indexOf('function ContractEditor'))
-    const memorySource = app.slice(app.indexOf('function MemoryView'), app.indexOf('function MemoryConfiguration'))
+    const memorySource = readFileSync(new URL('../src/renderer/src/project-knowledge.tsx', import.meta.url), 'utf8')
     expect(workflowSource).toContain('Reviewer 返工循环')
     expect(workflowSource).toContain('最大返工轮次')
     expect(settingsSource).toContain('<MemoryConfiguration')
@@ -141,32 +154,27 @@ describe('renderer layout contracts', () => {
     expect(settingsSource).toContain('<WorkflowView')
     expect(app).toContain('<ConnectorsView')
     expect(memorySource).not.toContain('<MemoryConfiguration')
-    expect(memorySource).toContain('按任务整理记忆')
-    expect(memorySource).toContain('先提炼可复用经验，再逐条预览批准')
+    expect(memorySource).toContain('项目知识')
+    expect(memorySource).toContain('新的待审候选')
     expect(styles).toMatch(/\.workflow-policy-strip\s*\{/)
     expect(styles).toMatch(/\.governance-settings\s*\{/)
   })
 
   it('makes repository state and explicit Skill assignment visible', () => {
-    const workbenchSource = app.slice(app.indexOf('function Workbench'), app.indexOf('function RepositoryControl'))
+    const workbenchSource = app.slice(app.indexOf('function Workbench'), app.indexOf('function deliveryTone'))
     const workflowSource = app.slice(app.indexOf('function WorkflowView'), app.indexOf('function AppSettingsView'))
-    expect(app).toContain('<dialog ref={projectPickerRef}')
-    expect(app).toContain('<RepositoryControl repository={repository}')
+    const picker = readFileSync(new URL('../src/renderer/src/project-switcher.tsx', import.meta.url), 'utf8')
+    const activity = readFileSync(new URL('../src/renderer/src/repository-activity.tsx', import.meta.url), 'utf8')
+    expect(app).toContain('<ProjectSwitcher workspace={settings.workspace}')
+    expect(app).not.toContain('<RepositoryControl')
     expect(workbenchSource).toContain('onOpenProjects')
-    expect(app).toContain('REPOSITORY & DELIVERY')
-    expect(app).toContain('从 GitHub 克隆')
-    expect(app).toContain('已有 Git 仓库或全新空文件夹')
-    expect(app).toContain('NEW PROJECT · 从零开始')
-    expect(app).toContain('不会自动导入任何已有文件')
-    expect(app).toContain('className="repo-metrics"')
-    expect(app).toContain('Pull Request')
-    expect(app).toContain('CI / CD')
-    expect(app).not.toContain('慎重 Git 操作')
-    expect(app).toContain('远端写入前仍需确认')
-    expect(app).toContain('交付向导中逐步确认')
-    expect(app).toContain('启用 GitHub 交付监控')
-    expect(app).toContain('brew install gh')
-    expect(app).toContain('gh auth login')
+    expect(picker).toContain('打开文件夹…')
+    expect(picker).toContain('从 GitHub 克隆…')
+    expect(activity).toContain('GitHub 与检查')
+    expect(activity).toContain('gh auth login')
+    expect(activity).toContain('<GitHubFollowupPanel')
+    expect(activity).toContain('创建修复任务草稿')
+    expect(app).not.toContain('className="repo-metrics"')
     expect(app).toContain('步骤耗时与资源')
     expect(app).toContain('输入 / 输出 Token')
     expect(workbenchSource).toContain('<RunResourceLedger run={selected} onInspect=')
@@ -187,22 +195,32 @@ describe('renderer layout contracts', () => {
   })
 
   it('exposes the approved navigation and focused run detail structure', () => {
-    expect(app).toContain("type View = 'workbench' | 'runs' | 'goals' | 'memory' | 'settings'")
+    expect(app).toContain("type View = 'chat' | 'workbench' | 'runs' | 'goals' | 'memory' | 'settings'")
+    expect(app).toContain('<ConversationWorkbench key={settings.workspace}')
+    expect(app).toContain('返回主对话')
     expect(app).not.toContain("setView('workflow')")
-    expect(app).toContain('<History size={18} />运行记录')
-    expect(app).toContain('className={view === \'settings\' ? \'topbar-tool topbar-settings active\'')
-    expect(app).toContain('<Settings2 size={18} /></button>')
+    expect(app).toContain('aria-label="资源管理器"')
+    expect(app).toContain('aria-label="源代码管理"')
+    expect(app).toContain("editorTabs.filter(tab=>tab.kind==='task')")
+    expect(app).toContain('<ProjectWorkspace workspace={settings.workspace}')
+    expect(app).toContain("activity==='settings'")
+    expect(app).toContain('title="设置" aria-label="设置"')
     expect(app).not.toContain('aria-label="运行环境状态"')
-    expect(app).toContain("useState<SettingsSection>('settings-connectors')")
-    expect(app).toContain('打开命令行')
+    expect(app).toContain("useState<SettingsSection>('role-workflow-settings')")
+    expect(statusbar).toContain('打开命令行')
     expect(app).toContain('sidebarCollapsed')
     expect(app).toContain('aria-label={sidebarCollapsed ? \'展开侧边栏\' : \'收起侧边栏\'}')
-    expect(app).toContain('sidebarProjects.map')
-    expect(app).toContain('project.tasks.map')
-    expect(app).toContain("['overview', '成果', <LayoutDashboard")
-    expect(app).toContain("['resources', '资源', <Gauge")
-    expect(app).toContain('className="run-resource-compact"')
-    expect(styles).toMatch(/\.run-tabs\s*\{/)
+    expect(app).toContain('projects={sidebarProjects}')
+    expect(app).toContain('<TaskCommandSidebar runs={runs}')
+    expect(app).toContain('<RunDetailTabs active={runTab}')
+    const detailTabs = renderToStaticMarkup(createElement(RunDetailTabs, { active: 'resources', panelId: 'test-inspector', onSelect: () => {} }))
+    expect(detailTabs.match(/role="tab"/g)).toHaveLength(7)
+    expect(detailTabs.match(/aria-selected="true"/g)).toHaveLength(1)
+    expect(detailTabs.match(/tabindex="0"/g)).toHaveLength(1)
+    for (const label of ['概览', '计划', '变更', '验证', '日志', '资源', '交付']) expect(detailTabs).toContain(`>${label}</button>`)
+    expect(detailTabs).toContain('aria-controls="test-inspector"')
+    expect(detailTabs).not.toContain('<details')
+    expect(app).not.toContain('run-more-tabs')
     expect(styles).toMatch(/\.run-history-list\s*\{/)
     expect(styles).toMatch(/\.runtime-health\s*\{/)
     expect(styles).toMatch(/\.sidebar-collapsed\s*\{[^}]*grid-template-columns:\s*76px 1fr/)
@@ -275,18 +293,22 @@ describe('renderer layout contracts', () => {
 
   it('shows configurable model catalogs and a real API preflight action', () => {
     expect(app).toContain('<ConnectorsView')
-    expect(app).toContain('scanRoleModels(kind)')
-    expect(app).toContain('window.foreman.scanModelCapabilities')
-    expect(readFileSync(new URL('../src/renderer/src/connectors.tsx', import.meta.url), 'utf8')).toContain('上次检测通过的强度')
+    expect(app).toContain('onCheck={recordConnectorCheck}')
+    expect(readFileSync(new URL('../src/renderer/src/connectors.tsx', import.meta.url), 'utf8')).toContain('window.foreman.probeModel')
+    expect(readFileSync(new URL('../src/renderer/src/connectors.tsx', import.meta.url), 'utf8')).toContain('发送一次验证')
     expect(app).not.toContain('updateModelCatalog')
     expect(styles).toMatch(/\.model-capability-grid\s*\{[^}]*grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/)
   })
 
-  it('uses a vertical run-detail navigator beside a stable content panel', () => {
-    expect(app).toContain('className="run-detail-layout"')
-    expect(app).toContain('<LayoutDashboard size={15} />')
-    expect(styles).toMatch(/\.run-detail-layout\s*\{[^}]*grid-template-columns:122px minmax\(0,1fr\)/)
-    expect(styles).toMatch(/\.run-tabs\s*\{[^}]*grid-template-columns:1fr[^}]*align-content:start/)
+  it('keeps existing tasks in one document with section navigation and an independent output panel', () => {
+    const taskStyles = readFileSync(new URL('../src/renderer/src/task-document.css', import.meta.url), 'utf8')
+    expect(app).toContain('<TaskDocumentHeader')
+    expect(app).toContain('<summary>任务要求与执行上下文</summary>')
+    expect(app).toContain('className="task-document-body"')
+    expect(app).toContain('className="task-document-footer"')
+    expect(app).not.toContain('className="run-detail-layout inspector-pane"')
+    expect(app).toContain('<WorkspaceOutput open={outputOpen}')
+    expect(taskStyles).toMatch(/\.task-document-panel\s*\{[^}]*overflow:auto/)
   })
 
   it('makes every repository delivery stage actionable', () => {

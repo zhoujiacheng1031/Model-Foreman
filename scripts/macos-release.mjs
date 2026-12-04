@@ -11,7 +11,7 @@ const apiKey = Boolean(process.env.APPLE_API_KEY && process.env.APPLE_API_KEY_ID
 const keychain = Boolean(process.env.APPLE_KEYCHAIN_PROFILE)
 if (![appleId, apiKey, keychain].some(Boolean)) fail('未配置公证凭据。请设置 App Store Connect API Key、Apple ID 三变量，或 APPLE_KEYCHAIN_PROFILE。')
 
-run('npm', ['run', 'typecheck']); run('npm', ['test']); run('npm', ['run', 'build'])
+run('npm', ['run', 'typecheck']); run('npm', ['test', '--', '--maxWorkers=2']); run('npm', ['run', 'build'])
 run('npx', ['electron-builder', '--mac', 'dmg', 'zip', '--publish', 'never'])
 run('node', ['scripts/verify-macos-release.mjs'])
 

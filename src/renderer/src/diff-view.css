@@ -1,0 +1,8 @@
+/* DiffPanel owns its row layout on every page, including standalone changes. */
+.diff-code .diff-row { display:grid; grid-template-columns:44px 24px minmax(0,1fr); min-width:100%; width:max-content; padding:0 12px 0 0; }
+.diff-code .diff-line-number,.diff-code .diff-sign { display:block; min-width:0; padding:0 8px; color:var(--soft); text-align:right; user-select:none; }
+.diff-code .diff-sign { padding:0; text-align:center; }
+.diff-code .diff-row code { font:inherit; padding:0; white-space:pre; }
+.diff-code .code-token { display:inline; min-width:0; padding:0; }
+.diff-code .hunk,.diff-code .meta { color:var(--soft); background:transparent; }
+.diff-panel { min-width:0; }

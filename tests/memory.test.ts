@@ -3,8 +3,37 @@ import { ForemanMemoryModule } from '../src/main/memory/memory-module'
 import { TencentDbMemoryAdapter } from '../src/main/memory/tencentdb-adapter'
 import { ForemanDatabase, defaultSettings } from '../src/main/storage/database'
 
+const verified = { origin: 'foreman-local-verifier' as const, status: 'passed' as const, passed: true,
+  commit: 'verified', workspaceFingerprint: 'fingerprint', startedAt: '', completedAt: '', checks: [{ command: 'npm test', exitCode: 0, passed: true, durationMs: 1, output: 'ok' }] }
+
 describe('ForemanMemoryModule', () => {
   afterEach(() => { vi.unstubAllGlobals(); delete process.env.TEST_TDAI_TOKEN })
+
+  it('最终审核清空问题后仍能保留返工轮次中的经验', async () => {
+    const db = new ForemanDatabase(':memory:', '/repo')
+    const run = db.createRun({ title: '认证修复', objective: '修复重放校验', workspace: '/repo' })
+    const current = { ...run, resolution: 'merged' as const,
+      verification: { origin: 'foreman-local-verifier' as const, status: 'passed' as const, passed: true,
+        commit: 'fixed', workspaceFingerprint: 'fingerprint', startedAt: '', completedAt: '', checks: [{ command: 'npm test', exitCode: 0, passed: true, durationMs: 1, output: 'ok' }] },
+      reviewDecision: { verdict: 'approved' as const, summary: '已修复', findings: [], confidence: 1 },
+      reviewHistory: [{ attempt: 0, at: '2026-11-27T00:00:00Z', decision: { verdict: 'changes_requested' as const, summary: '遗漏重放校验', findings: [lesson, lesson], confidence: .9 } }] }
+    const [candidate] = await new ForemanMemoryModule(db).captureVerifiedOutcome(current, { commit: 'fixed', changedFiles: ['src/auth.ts'] }, defaultSettings('/repo'))
+    expect(candidate?.status).toBe('candidate')
+    expect(candidate?.content).toContain('认证边界')
+    expect(candidate?.content.match(/认证边界/g)).toHaveLength(1)
+    expect(candidate?.confidence).toBe(.9)
+  })
+
+  it.each(['skipped', 'failed'] as const)('验证为 %s 的人工交付不会生成已验证经验，但仍失效相关旧记忆', async status => {
+    const db = new ForemanDatabase(':memory:', '/repo')
+    const old = db.createMemory({ workspace: '/repo', kind: 'lesson', title: '旧认证经验', content: '旧实现', confidence: 1, status: 'approved', sourceCommit: 'old', sourceFiles: ['src/auth.ts'] })
+    const run = db.createRun({ title: '人工交付', objective: '修改认证', workspace: '/repo' })
+    db.updateRun(run.id, { resolution: 'merged', verification: { ...verified, status, passed: false, checks: [] },
+      reviewDecision: { verdict: 'approved', summary: '通过', findings: [lesson], confidence: 1 } })
+    const memory = new ForemanMemoryModule(db)
+    expect(await memory.captureVerifiedOutcome(db.getRun(run.id)!.run, { commit: 'new', changedFiles: ['src/auth.ts'] }, defaultSettings('/repo'))).toEqual([])
+    expect(db.getMemory(old.id)?.status).toBe('needs_revalidation')
+  })
 
   it('rejects stale decisions and rolls back cross-project replacement', () => {
     const db = new ForemanDatabase(':memory:', '/repo')
@@ -23,7 +52,7 @@ describe('ForemanMemoryModule', () => {
     const settings = defaultSettings('/repo'); settings.memory.requireApproval = false
     const previous = db.createMemory({ workspace: '/repo', kind: 'lesson', title: '缓存：评审经验', content: '旧缓存方案', status: 'approved', confidence: .9, sourceFiles: ['src/cache.ts'], sourceCommit: 'old' })
     const run = db.createRun({ title: '缓存', objective: '更新缓存', workspace: '/repo' })
-    db.updateRun(run.id, { resolution: 'merged', reviewDecision: { verdict: 'approved', summary: '通过', findings: [lesson], confidence: 1 }, contract: contract('新缓存方案', 'src/cache.ts') })
+    db.updateRun(run.id, { resolution: 'merged', verification: verified, reviewDecision: { verdict: 'approved', summary: '通过', findings: [lesson], confidence: 1 }, contract: contract('新缓存方案', 'src/cache.ts') })
     const entries = await memory.captureVerifiedOutcome(db.getRun(run.id)!.run, { commit: 'new', changedFiles: ['src/cache.ts'] }, settings)
     expect(entries.every((entry) => entry.status === 'approved' && entry.version === 2)).toBe(true)
     expect(db.getMemory(previous.id)?.status).toBe('superseded')
@@ -44,7 +73,7 @@ describe('ForemanMemoryModule', () => {
     const memory = new ForemanMemoryModule(database)
     const settings = defaultSettings('/repo')
     const run = database.createRun({ title: '登录改造', objective: '增加安全登录', workspace: '/repo' })
-    database.updateRun(run.id, { status: 'completed', resolution: 'merged', plan: '采用短期令牌并轮换刷新令牌',
+    database.updateRun(run.id, { status: 'completed', resolution: 'merged', verification: verified, plan: '采用短期令牌并轮换刷新令牌',
       result: '实现令牌轮换，并通过认证测试', review: '{"verdict":"approved"}',
       reviewDecision: { verdict: 'approved', summary: '通过', findings: [lesson], confidence: .9 }, contract: contract('登录改造', 'src/auth.ts') })
 
@@ -63,7 +92,7 @@ describe('ForemanMemoryModule', () => {
     const run = db.createRun({ title: '一百字介绍', objective: '只新增 README.md', workspace: '/repo' })
     const contractValue = contract('写一百字介绍', 'README.md')
     contractValue.assumptions = ['空仓库']; contractValue.steps[0].acceptanceCriteria = ['恰好 100 字', '只新增 README.md']
-    db.updateRun(run.id, { resolution: 'merged', contract: contractValue, reviewDecision: { verdict: 'approved', summary: '通过', confidence: 1, findings: [] } })
+    db.updateRun(run.id, { resolution: 'merged', verification: verified, contract: contractValue, reviewDecision: { verdict: 'approved', summary: '通过', confidence: 1, findings: [] } })
     const evidence = { commit: 'verified', changedFiles: ['README.md'] }
     expect(await memory.captureVerifiedOutcome(db.getRun(run.id)!.run, evidence, defaultSettings('/repo'))).toEqual([])
     db.updateRun(run.id, { reviewDecision: { verdict: 'approved', summary: '通过', confidence: .9, findings: [lesson, lesson] } })
@@ -85,7 +114,7 @@ describe('ForemanMemoryModule', () => {
     const merged = db.curateMemories(input)
     expect(merged).toMatchObject({ status: 'candidate', sourceRunId: 'run', sourceCommit: 'commit', content: '适用范围：仅适用于本项目公开文档\n\n先核对功能事实' })
     expect(merged.sourceRef).toContain(a.id); expect(merged.sourceRef).toContain(b.id)
-    expect(db.getMemory(a.id)?.status).toBe('rejected'); expect(db.getMemory(b.id)?.content).toBe('重复要求')
+    expect(db.getMemory(a.id)?.status).toBe('superseded'); expect(db.getMemory(b.id)?.status).toBe('superseded'); expect(db.getMemory(b.id)?.content).toBe('重复要求')
     expect(db.searchMemories('/repo', ['constraint'], '文档', 10)).toEqual([])
     expect(db.updateMemoryStatus(merged.id, 'approved', merged.version).status).toBe('approved')
   })
@@ -120,7 +149,7 @@ describe('ForemanMemoryModule', () => {
     const settings = defaultSettings('/repo')
     database.createMemory({ workspace: '/repo', kind: 'lesson', title: '缓存：评审经验', content: '旧方案内容足够长', status: 'approved', confidence: .8, sourceFiles: ['docs/cache.md'], sourceCommit: 'oldcommit' })
     const run = database.createRun({ title: '缓存', objective: '更新缓存', workspace: '/repo' })
-    database.updateRun(run.id, { status: 'completed', resolution: 'merged', plan: '新方案改为两级缓存并补充一致性检查', result: '实现两级缓存并完成测试', review: '{"verdict":"approved"}', reviewDecision: { verdict: 'approved', summary: '通过', findings: [lesson], confidence: .9 }, contract: contract('新方案', 'src/cache.ts') })
+    database.updateRun(run.id, { status: 'completed', resolution: 'merged', verification: verified, plan: '新方案改为两级缓存并补充一致性检查', result: '实现两级缓存并完成测试', review: '{"verdict":"approved"}', reviewDecision: { verdict: 'approved', summary: '通过', findings: [lesson], confidence: .9 }, contract: contract('新方案', 'src/cache.ts') })
     const [candidate] = await memory.captureVerifiedOutcome(database.getRun(run.id)!.run, { commit: 'newcommit', changedFiles: ['src/cache.ts'] }, settings)
 
     memory.decide(candidate.id, 'approve')

@@ -5,12 +5,22 @@ import { describe, expect, it } from 'vitest'
 const root = process.cwd()
 
 describe('topbar panel controls', () => {
-  it('keeps settings and terminal next to a labeled new-task entry', async () => {
+  it('keeps task creation visible and moves terminal access into the global status bar', async () => {
     const app = await readFile(join(root, 'src', 'renderer', 'src', 'App.tsx'), 'utf8')
     const topbar = app.slice(app.indexOf('<div className="topbar-actions">'), app.indexOf('</header>'))
-    expect(topbar.indexOf('topbar-settings')).toBeLessThan(topbar.indexOf('topbar-terminal'))
-    expect(topbar.indexOf('topbar-terminal')).toBeLessThan(topbar.indexOf('topbar-new-task'))
-    expect(topbar).toContain('onClick={newTask}')
+    const header = app.slice(app.indexOf('<header className="topbar">'), app.indexOf('</header>'))
+    expect(header).toContain('sidebar-toggle')
+    expect(header).not.toContain('workspace-pill')
+    expect(header).not.toContain('header-branch')
+    expect(topbar).toContain('topbar-new-task')
+    expect(topbar).not.toContain('global-actions')
+    expect(topbar).not.toContain('更多操作')
+    expect(topbar).not.toContain('topbar-settings')
+    expect(topbar).not.toContain('运行环境')
+    expect(topbar).not.toContain('topbar-terminal')
+    expect(app).toContain('<AppStatusBar')
+    expect(app).toContain('onTerminal={() => void openTerminal()}')
+    expect(app).toContain('<TaskCommandSidebar')
     expect(app).toContain("changeDocument({ type: 'new' })")
     expect(app).not.toContain('toggleDeliveryInspector')
   })

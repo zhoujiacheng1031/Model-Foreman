@@ -1,9 +1,10 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentExecutor, ExecuteRequest, ExecuteResult } from '../src/main/executors/types'
 import { ExecutorRegistry } from '../src/main/executors/registry'
 import { Orchestrator } from '../src/main/orchestrator'
 import { ForemanDatabase } from '../src/main/storage/database'
 import type { WorkspaceManager } from '../src/main/workspace/types'
+import { LocalVerificationModule } from '../src/main/verification/local-verification'
 
 class FakeExecutor implements AgentExecutor {
   readonly kind = 'codex' as const
@@ -87,7 +88,233 @@ class UnauthorizedExecutor extends FakeExecutor {
 }
 
 describe('Orchestrator', () => {
+  // FakeWorkspace has no on-disk project. Successful orchestration fixtures need explicit verification evidence.
+  beforeEach(() => { vi.spyOn(LocalVerificationModule.prototype, 'verify').mockResolvedValue({ origin: 'foreman-local-verifier', status: 'passed', passed: true,
+    commit: 'fixture', workspaceFingerprint: 'fixture', startedAt: '', completedAt: '', checks: [{ command: 'fixture-check', exitCode: 0, passed: true, durationMs: 1, output: 'ok' }] }) })
   afterEach(() => vi.restoreAllMocks())
+
+  it('切换协作组合不改变等待审批任务后续执行和审核的角色配置', async () => {
+    const database = new ForemanDatabase(':memory:', process.cwd())
+    const executor = new FakeExecutor()
+    const original = database.getSettings()
+    const orchestrator = new Orchestrator(database, new ExecutorRegistry([executor]), new FakeWorkspace(), () => {})
+    const run = orchestrator.start({ title: '固定角色组合', objective: '批准后使用原组合继续', workspace: process.cwd() })
+    await waitFor(() => database.getRun(run.id)?.run.status === 'awaiting_approval')
+    const next = database.getSettings()
+    for (const config of Object.values(next.roles)) { config.model = 'different-model'; config.prompt = '新的组合提示词' }
+    database.saveSettings(next)
+    await orchestrator.command(run.id, { type: 'approve_plan', contract: database.getRun(run.id)!.run.contract! })
+    await waitFor(() => database.getRun(run.id)?.run.status === 'completed')
+    expect(database.getRun(run.id)?.run.executionModels).toEqual(original.roles)
+    expect(executor.calls.map(call => call.model)).toEqual(['planner', 'implementer', 'reviewer'].map(role => original.roles[role as keyof typeof original.roles].model))
+    expect(executor.calls.every(call => !call.prompt.includes('新的组合提示词'))).toBe(true)
+  })
+
+  it.each(['awaiting_approval', 'awaiting_review_approval'] as const)('暂停 %s 后直接恢复仍停留在原批准点，不重新调用模型', async phase => {
+    const database = new ForemanDatabase(':memory:', process.cwd())
+    const executor = new FakeExecutor()
+    const settings = database.getSettings()
+    database.saveSettings({ ...settings, approvals: { ...settings.approvals, reviewer: { ...settings.approvals.reviewer, autoApprove: false } } })
+    const orchestrator = new Orchestrator(database, new ExecutorRegistry([executor]), new FakeWorkspace(), () => {})
+    const run = orchestrator.start({ title: '暂停批准点', objective: '批准后才能继续', workspace: process.cwd() })
+    await waitFor(() => database.getRun(run.id)?.run.status === 'awaiting_approval')
+    if (phase === 'awaiting_review_approval') {
+      await orchestrator.command(run.id, { type: 'approve_plan', contract: database.getRun(run.id)!.run.contract! })
+      await waitFor(() => database.getRun(run.id)?.run.status === phase)
+    }
+    const before = database.getRun(run.id)!.run
+    const calls = executor.calls.length
+    await orchestrator.pause(run.id)
+    expect(database.getRun(run.id)?.run).toMatchObject({ status: 'paused', checkpointPhase: phase })
+    const resumed = orchestrator.resume(run.id)
+    expect(resumed.status).toBe(phase)
+    expect(resumed.contract).toEqual(before.contract)
+    expect(resumed.reviewDecision).toEqual(before.reviewDecision)
+    expect(executor.calls).toHaveLength(calls)
+  })
+
+  it('在待批准计划中补充要求时重新规划，保留人工批准门禁', async () => {
+    const database = new ForemanDatabase(':memory:', process.cwd()); const executor = new FakeExecutor()
+    const orchestrator = new Orchestrator(database, new ExecutorRegistry([executor]), new FakeWorkspace(), () => {})
+    const run = orchestrator.start({ title: '修改计划', objective: '等待新要求', workspace: process.cwd() })
+    await waitFor(() => database.getRun(run.id)?.run.status === 'awaiting_approval')
+    await orchestrator.pause(run.id)
+    orchestrator.resume(run.id, '新增要求：保留公开接口')
+    await waitFor(() => executor.calls.length === 2 && database.getRun(run.id)?.run.status === 'awaiting_approval')
+    expect(executor.calls.map(call => call.role)).toEqual(['planner', 'planner'])
+    expect(executor.calls[1].prompt).toContain('保留公开接口')
+  })
+
+  it('在待审核确认点补充要求会重新实现、验证与审核，保留旧审核历史', async () => {
+    const database = new ForemanDatabase(':memory:', process.cwd()); const executor = new FakeExecutor()
+    const settings = database.getSettings()
+    database.saveSettings({ ...settings, approvals: { ...settings.approvals, reviewer: { ...settings.approvals.reviewer, autoApprove: false } } })
+    const orchestrator = new Orchestrator(database, new ExecutorRegistry([executor]), new FakeWorkspace(), () => {})
+    const run = orchestrator.start({ title: '审核补充', objective: '重新验收新要求', workspace: process.cwd(), workflow: 'quick' })
+    await waitFor(() => database.getRun(run.id)?.run.status === 'awaiting_review_approval')
+    await orchestrator.pause(run.id)
+    orchestrator.resume(run.id, '新增约束：覆盖注销场景')
+    await waitFor(() => executor.calls.length === 4 && database.getRun(run.id)?.run.status === 'awaiting_review_approval')
+    expect(executor.calls.map(call => call.role)).toEqual(['implementer', 'reviewer', 'implementer', 'reviewer'])
+    expect(executor.calls.slice(2).every(call => call.prompt.includes('覆盖注销场景'))).toBe(true)
+    expect(database.getRun(run.id)?.run.reviewHistory).toHaveLength(2)
+    expect(LocalVerificationModule.prototype.verify).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(['verifying', 'reviewing'] as const)('在 %s 检查点补充要求后重新实现与验证，并向审核传递新要求', async phase => {
+    const database = new ForemanDatabase(':memory:', process.cwd())
+    const executor = new FakeExecutor()
+    const orchestrator = new Orchestrator(database, new ExecutorRegistry([executor]), new FakeWorkspace(), () => {})
+    const run = database.createRun({ title: '更新要求', objective: '修复功能', workspace: process.cwd() })
+    database.updateRun(run.id, { status: 'paused', checkpointPhase: phase, additionalInstructions: '保留原有约束',
+      executionPolicy: { maxParallelAgents: 2, agents: [database.getSettings().roles.implementer] },
+      executionWorkspace: '/tmp/foreman-isolated', contract: { version: 1, summary: '实现', assumptions: [], risks: [], steps: [
+        { id: 's', title: '实现', description: '完成目标', acceptanceCriteria: ['通过'], files: [], verificationCommands: [], status: 'approved' }
+      ] }, implementationReport: { summary: '旧实现', filesChanged: [], commandsRun: [], unresolved: [] },
+      verification: { origin: 'foreman-local-verifier', status: 'passed', passed: true, commit: 'old', workspaceFingerprint: 'old', startedAt: '', completedAt: '', checks: [{ command: 'old-check', exitCode: 0, passed: true, durationMs: 1, output: 'ok' }] } })
+    orchestrator.resume(run.id, '新增要求：不要修改公开接口')
+    await waitFor(() => database.getRun(run.id)?.run.status === 'completed')
+    expect(executor.calls.map(call => call.role)).toEqual(['implementer', 'reviewer'])
+    expect(executor.calls.every(call => call.prompt.includes('不要修改公开接口') && call.prompt.includes('保留原有约束'))).toBe(true)
+    expect(database.getRun(run.id)?.run.executionPolicy?.maxParallelAgents).toBe(1)
+    expect(database.getRun(run.id)?.run.verification?.commit).toBe('fixture')
+  })
+
+  it('批准计划时补充意见追加到已有约束，不覆盖原指令', async () => {
+    const database = new ForemanDatabase(':memory:', process.cwd())
+    const executor = new FakeExecutor()
+    const orchestrator = new Orchestrator(database, new ExecutorRegistry([executor]), new FakeWorkspace(), () => {})
+    const run = orchestrator.start({ title: '追加意见', objective: '实现功能', workspace: process.cwd() })
+    await waitFor(() => database.getRun(run.id)?.run.status === 'awaiting_approval')
+    database.updateRun(run.id, { additionalInstructions: '保留兼容接口' })
+    await orchestrator.command(run.id, { type: 'approve_plan', contract: database.getRun(run.id)!.run.contract!, feedback: '补充回归测试' })
+    await waitFor(() => database.getRun(run.id)?.run.status === 'completed')
+    expect(executor.calls.find(call => call.role === 'implementer')?.prompt).toContain('保留兼容接口')
+    expect(executor.calls.find(call => call.role === 'reviewer')?.prompt).toContain('补充回归测试')
+  })
+
+  it('待交付任务可以重新验证与审核，但已交付任务不能再次启动', async () => {
+    const database = new ForemanDatabase(':memory:', process.cwd())
+    const executor = new FakeExecutor()
+    const orchestrator = new Orchestrator(database, new ExecutorRegistry([executor]), new FakeWorkspace(), () => {})
+    const run = orchestrator.start({ title: '重新验收', objective: '更新文件快照', workspace: process.cwd(), workflow: 'quick' })
+    await waitFor(() => database.getRun(run.id)?.run.status === 'completed')
+    const implementerCalls = executor.calls.filter(call => call.role === 'implementer').length
+    await orchestrator.command(run.id, { type: 'reverify' })
+    await waitFor(() => database.getRun(run.id)?.run.status === 'completed')
+    expect(executor.calls.filter(call => call.role === 'implementer')).toHaveLength(implementerCalls)
+    expect(database.getRun(run.id)?.run.reviewHistory).toHaveLength(2)
+    database.updateRun(run.id, { resolution: 'merged' })
+    await expect(orchestrator.command(run.id, { type: 'reverify' })).rejects.toThrow('待交付任务')
+  })
+
+  it('高置信度审核不能自动放行跳过的验证，必须明确确认后才可交付', async () => {
+    const database = new ForemanDatabase(':memory:', process.cwd())
+    const executor = new FakeExecutor()
+    const skipped = { cancel() {}, verify: async () => ({ origin: 'foreman-local-verifier' as const, status: 'skipped' as const,
+      passed: false, commit: 'fixture', workspaceFingerprint: 'fixture', startedAt: '', completedAt: '', checks: [] }) }
+    const orchestrator = new Orchestrator(database, new ExecutorRegistry([executor]), new FakeWorkspace(), () => {}, undefined, undefined, skipped)
+    const run = orchestrator.start({ title: '缺少验证', objective: '审核通过仍需要真实验证', workspace: process.cwd() })
+    await waitFor(() => database.getRun(run.id)?.run.status === 'awaiting_approval')
+    await orchestrator.command(run.id, { type: 'approve_plan', contract: database.getRun(run.id)!.run.contract! })
+    await waitFor(() => ['completed', 'awaiting_review_approval'].includes(database.getRun(run.id)!.run.status))
+    expect(database.getRun(run.id)?.run.status).toBe('awaiting_review_approval')
+    await expect(orchestrator.command(run.id, { type: 'approve_review' })).rejects.toThrow('确认')
+    await orchestrator.command(run.id, { type: 'approve_review', acceptSkippedVerification: true })
+    expect(database.getRun(run.id)?.run).toMatchObject({ status: 'completed', reviewApproval: { mode: 'manual', acceptedSkippedVerification: true } })
+  })
+
+  it('轻量任务省去规划调用，同时保留实现、独立验证与审核', async () => {
+    const database = new ForemanDatabase(':memory:', process.cwd())
+    const executor = new FakeExecutor()
+    const verification = { cancel() {}, verify: async () => ({ origin: 'foreman-local-verifier' as const, status: 'passed' as const,
+      passed: true, commit: 'fixture', workspaceFingerprint: 'fixture', startedAt: '', completedAt: '',
+      checks: [{ command: 'check', exitCode: 0, passed: true, durationMs: 1, output: 'ok' }] }) }
+    const orchestrator = new Orchestrator(database, new ExecutorRegistry([executor]), new FakeWorkspace(), () => {}, undefined, undefined, verification)
+    const run = orchestrator.start({ title: '轻量修复', objective: '修复明确的小问题', workspace: process.cwd(), workflow: 'quick' })
+    await waitFor(() => ['completed', 'awaiting_approval'].includes(database.getRun(run.id)!.run.status))
+    expect(database.getRun(run.id)?.run.status).toBe('completed')
+    expect(executor.calls.map(call => call.role)).toEqual(['implementer', 'reviewer'])
+    expect(database.getRun(run.id)?.run.stageMetrics?.map(metric => metric.stage)).toEqual(['implementer', 'verifier', 'reviewer'])
+  })
+
+  it('严格流程覆盖自动批准设置，并禁止确认跳过验证', async () => {
+    const database = new ForemanDatabase(':memory:', process.cwd())
+    const settings = database.getSettings()
+    settings.approvals.planner = { autoApprove: true, minConfidence: 0 }
+    settings.approvals.reviewer = { autoApprove: true, minConfidence: 0 }
+    database.saveSettings(settings)
+    vi.mocked(LocalVerificationModule.prototype.verify).mockResolvedValue({ origin: 'foreman-local-verifier', status: 'skipped', passed: false,
+      commit: 'fixture', workspaceFingerprint: 'fixture', startedAt: '', completedAt: '', checks: [] })
+    const executor = new FakeExecutor()
+    const orchestrator = new Orchestrator(database, new ExecutorRegistry([executor]), new FakeWorkspace(), () => {})
+    const run = orchestrator.start({ title: '严格任务', objective: '必须真实验证', workspace: process.cwd(), workflow: 'strict' })
+    await waitFor(() => database.getRun(run.id)?.run.status === 'awaiting_approval')
+    expect(executor.calls.map(call => call.role)).toEqual(['planner'])
+    await orchestrator.command(run.id, { type: 'approve_plan', contract: database.getRun(run.id)!.run.contract! })
+    await waitFor(() => database.getRun(run.id)?.run.status === 'awaiting_review_approval')
+    await expect(orchestrator.command(run.id, { type: 'approve_review', acceptSkippedVerification: true })).rejects.toThrow('严格流程')
+    vi.mocked(LocalVerificationModule.prototype.verify).mockResolvedValue({ origin: 'foreman-local-verifier', status: 'passed', passed: true,
+      commit: 'fixture', workspaceFingerprint: 'fixture', startedAt: '', completedAt: 'reverified', checks: [{ command: 'check', exitCode: 0, passed: true, durationMs: 1, output: 'ok' }] })
+    await orchestrator.command(run.id, { type: 'reverify' })
+    await waitFor(() => database.getRun(run.id)?.run.status === 'awaiting_review_approval')
+    expect(executor.calls.map(call => call.role)).toEqual(['planner', 'implementer', 'reviewer', 'reviewer'])
+    expect(database.getRun(run.id)?.run.reviewHistory).toHaveLength(2)
+    await orchestrator.command(run.id, { type: 'approve_review' })
+    expect(database.getRun(run.id)?.run.reviewApproval).toMatchObject({ mode: 'manual', acceptedSkippedVerification: false })
+  })
+
+  it('实现未解决事项与审核主要问题不能被高置信度批准覆盖', async () => {
+    const database = new ForemanDatabase(':memory:', process.cwd())
+    const executor = new FakeExecutor()
+    const execute = executor.execute.bind(executor)
+    vi.spyOn(executor, 'execute').mockImplementation(async request => {
+      const result = await execute(request)
+      if (request.role === 'implementer') result.output = JSON.stringify({ summary: '尚有阻塞', filesChanged: [], commandsRun: [], unresolved: ['迁移尚未完成'] })
+      if (request.role === 'reviewer') result.output = JSON.stringify({ verdict: 'approved', summary: '通过', confidence: 1,
+        findings: [{ severity: 'major', title: '迁移遗漏', evidence: '缺少迁移', requiredChange: '补全迁移' }] })
+      return result
+    })
+    const orchestrator = new Orchestrator(database, new ExecutorRegistry([executor]), new FakeWorkspace(), () => {})
+    const run = orchestrator.start({ title: '未完成实现', objective: '保留真实阻塞', workspace: process.cwd(), workflow: 'quick' })
+    await waitFor(() => database.getRun(run.id)?.run.status === 'awaiting_review_approval')
+    await expect(orchestrator.command(run.id, { type: 'approve_review' })).rejects.toThrow('未解决事项')
+    expect(database.getRun(run.id)?.run.status).toBe('awaiting_review_approval')
+  })
+
+  it.each([true, false])('验证失败时遵守严格模式 stopOnFailure=%s，并保留失败证据', async (strict) => {
+    const database = new ForemanDatabase(':memory:', process.cwd())
+    const settings = database.getSettings()
+    settings.verification.stopOnFailure = strict
+    settings.approvals.reviewer.autoApprove = false
+    database.saveSettings(settings)
+    const executor = new FakeExecutor()
+    const verification = {
+      cancel() {},
+      verify: async () => ({ origin: 'foreman-local-verifier' as const, status: 'failed' as const, passed: false,
+        commit: 'fixture', workspaceFingerprint: 'fixture', startedAt: '', completedAt: '',
+        checks: [{ command: 'npm test', exitCode: 2, passed: false, durationMs: 1, output: 'test failed' }] })
+    }
+    const orchestrator = new Orchestrator(database, new ExecutorRegistry([executor]), new FakeWorkspace(), () => {}, undefined, undefined, verification)
+    const run = orchestrator.start({ title: '严格验证', objective: '失败后停止', workspace: process.cwd() })
+    await waitFor(() => database.getRun(run.id)?.run.status === 'awaiting_approval')
+    await orchestrator.command(run.id, { type: 'approve_plan', contract: database.getRun(run.id)!.run.contract! })
+    await waitFor(() => ['failed', 'awaiting_review_approval'].includes(database.getRun(run.id)!.run.status))
+    const current = database.getRun(run.id)!.run
+    expect(current.status).toBe(strict ? 'failed' : 'awaiting_review_approval')
+    expect(executor.calls.filter(call => call.role === 'reviewer')).toHaveLength(strict ? 0 : 1)
+    expect(current.verification).toMatchObject({ status: 'failed', checks: [{ command: 'npm test', exitCode: 2 }] })
+    if (strict) {
+      expect(current.checkpointPhase).toBe('verifying')
+      expect(current.failure?.phase).toBe('verifying')
+      expect(current.implementationReport).toBeDefined()
+    } else {
+      const calls = executor.calls.length
+      await expect(orchestrator.command(run.id, { type: 'approve_review', acceptSkippedVerification: true })).rejects.toThrow('独立验证')
+      expect(executor.calls).toHaveLength(calls)
+      expect(database.getRun(run.id)?.run.status).toBe('awaiting_review_approval')
+    }
+  })
 
   it('按规划、执行、审核的顺序完成任务', async () => {
     const database = new ForemanDatabase(':memory:', process.cwd())

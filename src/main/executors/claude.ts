@@ -22,12 +22,12 @@ export class ClaudeExecutor extends ProcessExecutor implements AgentExecutor {
         const auth = commandInvocation(executable, ['auth', 'status', '--json'], env)
         const status = await execFileAsync(auth.command, auth.args, { env, timeout: 4000 })
         const parsed = JSON.parse(status.stdout) as { loggedIn?: boolean; authMethod?: string; apiProvider?: string }
-        const authenticated = parsed.loggedIn === true
+        const authenticated = typeof parsed.loggedIn==='boolean'?parsed.loggedIn:undefined
         return { installed: true, executable, version: stdout.trim(), authenticated,
-          authenticationMessage: authenticated ? `已登录 · ${parsed.authMethod ?? parsed.apiProvider ?? 'Claude Code'}` : 'CLI 已安装，但尚未登录' }
+          authenticationMessage: authenticated ? 'Claude Code 原生账号已登录。' : authenticated===false?'CLI 已安装，但尚未登录':'CLI 已安装，认证状态待确认。' }
       } catch (error) {
-        return { installed: true, executable, version: stdout.trim(), authenticated: false,
-          authenticationMessage: processErrorOutput(error) || 'CLI 已安装，但无法确认登录状态' }
+        return { installed: true, executable, version: stdout.trim(), authenticated: /not logged in|not authenticated|login required/i.test(processErrorOutput(error))?false:undefined,
+          authenticationMessage: 'CLI 已安装，但无法确认登录状态。请重新检测。' }
       }
     } catch {
       return { installed: false, executable, version: '未安装', authenticated: false, authenticationMessage: '未检测到独立安装的 Claude Code CLI' }
@@ -41,6 +41,7 @@ export class ClaudeExecutor extends ProcessExecutor implements AgentExecutor {
       '--model', request.model, '--effort', request.effort,
       '--permission-mode', permissionMode
     ]
+    if (request.stream) args.push('--include-partial-messages')
     return this.runProcess(this.executable, args, request)
   }
 

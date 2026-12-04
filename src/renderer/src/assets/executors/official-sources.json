@@ -1,0 +1,44 @@
+{
+  "retrievedAt": "2026-11-27",
+  "unmodified": true,
+  "assets": {
+    "opencode-light.svg": {
+      "source": "https://opencode.ai/brand/files/opencode-logo-transparent-light.svg",
+      "brandPage": "https://opencode.ai/brand",
+      "theme": "light",
+      "sha256": "8fb1cffb7171c85d4c12a8219250f31a397e316b53e94ca14c171452eb3efed7"
+    },
+    "opencode-dark.svg": {
+      "source": "https://opencode.ai/brand/files/opencode-logo-transparent-dark.svg",
+      "brandPage": "https://opencode.ai/brand",
+      "theme": "dark",
+      "sha256": "502ff18efbef0432d8a702481669767c0738d744d18c45d6c3bd3b776d2d6a8e"
+    },
+    "cursor-light.svg": {
+      "source": "https://ptht05hbb1ssoooe.public.blob.vercel-storage.com/assets/brand/cursor-brand-assets.zip",
+      "brandPage": "https://cursor.com/brand",
+      "archiveEntry": "General Logos/Cube/SVG/CUBE_2D_LIGHT.svg",
+      "theme": "light",
+      "sha256": "c483c02f78eb2619778fdd959e72a9adfac4844854472cd2653d4cbfd60e4d71"
+    },
+    "cursor-dark.svg": {
+      "source": "https://ptht05hbb1ssoooe.public.blob.vercel-storage.com/assets/brand/cursor-brand-assets.zip",
+      "brandPage": "https://cursor.com/brand",
+      "archiveEntry": "General Logos/Cube/SVG/CUBE_2D_DARK.svg",
+      "theme": "dark",
+      "sha256": "cd0e3e5d8991a4cdd4577f8896cd063105207665165c73e25a1ff918dd367eb7"
+    },
+    "gemini.png": {
+      "source": "https://geminicli.com/icon.png",
+      "brandPage": "https://geminicli.com/",
+      "theme": "all",
+      "sha256": "351e9f5b1bf863d738cd7be4ed040a625a1419450ae7fc490143e4042b7c2438"
+    },
+    "antigravity.svg": {
+      "source": "https://antigravity.google/assets/image/brand/antigravity-icon__full-color.svg",
+      "brandPage": "https://antigravity.google/press",
+      "theme": "all",
+      "sha256": "d775965ea1f8060538c15f758a3e22487317211fcb6051333b5e023f35aa726f"
+    }
+  }
+}
