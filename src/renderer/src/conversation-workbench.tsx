@@ -8,7 +8,7 @@ import { ForemanCat } from './foreman-cat'
 import type { WorkspaceActivity } from './ide-workspace'
 import type { WorkspaceFileRequest } from '../../shared/workspace-files'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowUp, Check, ChevronDown, ChevronRight, CircleHelp, FileDiff, LoaderCircle, MessageSquare, Pause, Play, Plus, Search, Settings2, Square, Workflow } from 'lucide-react'
+import { ArrowUp, Check, ChevronDown, ChevronRight, CircleHelp, FileDiff, FolderOpen, GitBranch, LoaderCircle, MessageSquare, Pause, Play, Plus, Search, Settings2, Square, Workflow } from 'lucide-react'
 import type { AppSettings, RoleConfig, RunCommand, RunSummary, WorkspaceInspection, GoalSummary, MemoryEntry } from '../../shared/contracts'
 import type { Conversation, ConversationDetail, ConversationJob, ConversationActivityCommand } from '../../shared/conversations'
 import { executorLabel, modelLabel } from '../../shared/executors'
@@ -52,7 +52,7 @@ export function ConversationWorkbench({ settings, onOpenRun, onOpenGoal, onLegac
   const [targetRunId, setTargetRunId] = useState('')
   const [pending, setPending] = useState(false)
   const [deliveryRunId,setDeliveryRunId]=useState('')
-  const [contextVisible,setContextVisible]=useState(()=>window.innerWidth>=1380)
+  const [contextVisible,setContextVisible]=useState(false)
   const [guideOpen,setGuideOpen]=useState(false),[modelOpenRequest,setModelOpenRequest]=useState(0)
   const [sourceError,setSourceError]=useState('')
   const [error, setError] = useState('')
@@ -279,7 +279,7 @@ export function ConversationWorkbench({ settings, onOpenRun, onOpenGoal, onLegac
       <div className="conversation-stage"><div className="conversation-chat">
       {detail && <ConversationCoordination detail={detail} onSaved={value => { if (selectedRef.current === value.conversation.id) setDetail(previous => mergeConversationDetails(previous,value)) }} />}
       <div className="conversation-messages" ref={scroll} onScroll={() => { const node = scroll.current; if (node) follow.current = node.scrollHeight - node.scrollTop - node.clientHeight < 100 }}>
-        {!detail?.turns.length && <div className="conversation-welcome"><ForemanCat size={64} aria-hidden="true" /><h1>今天想完成什么？</h1><p>与主助手讨论需求，让它委派任务并跟进结果。</p><div><button onClick={() => updateDraft('先看看这个项目的结构，告诉我应该从哪里开始。')}>了解项目</button><button onClick={() => updateDraft('帮我修复一个问题：')}>修复问题</button><button onClick={() => updateDraft('我想增加一个功能，先一起讨论方案：')}>讨论方案</button></div><small>主助手负责讨论与委派，任务角色由“协作分工”配置。<button type="button" className="conversation-guide-link" onClick={()=>setGuideOpen(true)}>查看操作引导</button></small></div>}
+        {!detail?.turns.length && <div className="conversation-welcome"><ForemanCat size={48} aria-hidden="true" /><h1>想在 {workspace.split(/[\\/]/).filter(Boolean).at(-1)} 中完成什么？</h1></div>}
         {detail?.turns.map(turn => <article className="conversation-turn" id={`conversation-turn-${turn.id}`} key={turn.id}>
           <div className="conversation-user"><span>你</span><p>{turn.text}</p>{turn.mode === 'discuss' && <small>仅讨论</small>}</div>
           <div className="conversation-assistant"><span><ForemanCat size={16} />主助手<small>{modelLabel(turn.model.model)}{turn.usage ? ` · ${(turn.usage.inputTokens + turn.usage.outputTokens).toLocaleString()} tokens${turn.usage.costUsd !== undefined ? ` · $${turn.usage.costUsd.toFixed(3)}` : ''}` : ''}</small></span>
@@ -298,16 +298,21 @@ export function ConversationWorkbench({ settings, onOpenRun, onOpenGoal, onLegac
         </article>)}
         {!!detail?.linkedRunIds?.length&&<section className="conversation-linked-runs" aria-label="接续与目标任务"><h2>接续与目标任务 · 沿用原工作区和日志</h2>{detail.linkedRunIds.map(id=>{const run=detail.runs.find(run=>run.id===id);return run?<ConversationTaskCard key={id} run={run} busy={pending} onCommand={command=>void operate(run,command)} onDelivery={()=>setDeliveryRunId(id)} onOpen={()=>onOpenRun(id)} />:null})}</section>}
       </div>
-      <form className="conversation-composer" onSubmit={event => { event.preventDefault(); void send() }}>
-        {error && <p className="conversation-error" role="alert">{error}</p>}
-        {!!openRuns.length && <label className="conversation-task-target"><span>任务目标</span><select aria-label="本次消息关联的任务" value={targetRunId} disabled={pending || thinking} onChange={event => setTargetRunId(event.target.value)}><option value="">{openRuns.length === 1 ? `${openRuns[0].title} · ${runStatusLabel(openRuns[0])}` : '请选择任务，或先讨论明确目标'}</option>{openRuns.length>1&&openRuns.map(run => <option key={run.id} value={run.id}>{run.title} · {runStatusLabel(run)}</option>)}</select></label>}
-        <textarea ref={input} aria-label="给主助手发送消息" placeholder="描述目标、提出问题，或继续讨论…" value={draft} maxLength={16000} onChange={event => updateDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); void send() } }} rows={1} />
-        {!connectorEnabled(settings,selectedModel.executor)&&<p className="cc-error" role="status">当前连接器已停用，请选择其他模型或在连接器中重新启用。</p>}<footer><div><select aria-label="对话模式" value={mode} disabled={pending || thinking} onChange={event => setMode(event.target.value as typeof mode)}><option value="auto">自动委派</option><option value="discuss">仅讨论</option></select><ModelPicker label="主助手模型" disabled={pending || thinking || (!!selected && !detail)} value={selectedModel} options={options} openRequest={modelOpenRequest} configuration={{value:selectedModel,onApply:config=>void changeModel(config)}} onSelect={choice => void changeModel(configForModel(selectedModel,choice))}/>
-          {onConfigureWorkflow && <details ref={workflowMenu} className="conversation-workflow-menu"><summary aria-label={`协作分工：${workflowPresetState(settings).label}`} title={`协作分工：${workflowPresetState(settings).label}`}><Workflow size={15} /><span>{workflowPresetState(settings).label}</span><ChevronDown size={12} /></summary><div className="conversation-workflow-choice"><b>新任务分工</b>{settings.workflowPresets?.length ? <WorkflowPresetPicker settings={settings} disabled={pending || thinking} onSelect={id => {
+      <div className="conversation-composer-context" aria-label="对话工作区">
+        <button type="button" aria-label="选择对话项目" title={workspace} onClick={event=>onProjects(event.currentTarget)}><FolderOpen size={16}/><span>{workspace.split(/[\\/]/).filter(Boolean).at(-1)}</span><ChevronDown size={12}/></button>
+        <button type="button" aria-label="查看项目分支" onClick={()=>onBranches()}><GitBranch size={15}/><span>{repository.branch||'未连接 Git'}</span></button>
+          {onConfigureWorkflow && <details ref={workflowMenu} className="conversation-workflow-menu"><summary aria-label={`协作分工：${workflowPresetState(settings).label}`} title={`协作分工：${workflowPresetState(settings).label}`}><Workflow size={15} /><span>分工 · {workflowPresetState(settings).label}</span><ChevronDown size={12} /></summary><div className="conversation-workflow-choice"><b>新任务分工</b>{settings.workflowPresets?.length ? <WorkflowPresetPicker settings={settings} disabled={pending || thinking} onSelect={id => {
             if (!onSelectWorkflow) return
             setPending(true); setError('')
             void onSelectWorkflow(id).then(() => { if (workflowMenu.current) workflowMenu.current.open = false }).catch(value => { if (alive.current) setError(message(value)) }).finally(() => { if (alive.current) setPending(false) })
           }} /> : <p>保存常用的客户端与模型分工，后续任务可直接复用。</p>}<button type="button" className="quiet-button" onClick={() => { if (workflowMenu.current) workflowMenu.current.open = false; onConfigureWorkflow() }}><Settings2 size={14} />配置组合</button><small>已启动任务保留原分工，主助手模型单独选择。</small></div></details>}
+      </div>
+      <form className="conversation-composer" onSubmit={event => { event.preventDefault(); void send() }}>
+        {error && <p className="conversation-error" role="alert">{error}</p>}
+        {!!openRuns.length && <label className="conversation-task-target"><span>任务目标</span><select aria-label="本次消息关联的任务" value={targetRunId} disabled={pending || thinking} onChange={event => setTargetRunId(event.target.value)}><option value="">{openRuns.length === 1 ? `${openRuns[0].title} · ${runStatusLabel(openRuns[0])}` : '请选择任务，或先讨论明确目标'}</option>{openRuns.length>1&&openRuns.map(run => <option key={run.id} value={run.id}>{run.title} · {runStatusLabel(run)}</option>)}</select></label>}
+        <textarea ref={input} aria-label="给主助手发送消息" placeholder="描述目标、提出问题，或继续讨论…" value={draft} maxLength={16000} onChange={event => updateDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); void send() } }} rows={1} />
+        {!connectorEnabled(settings,selectedModel.executor)&&<p className="cc-error" role="status">当前连接器已停用，请选择其他模型或在连接器中重新启用。</p>}<footer><div><button type="button" className="conversation-attach" aria-label="添加对话来源" title="添加文件或参考资料" disabled={pending||thinking} onClick={()=>{setContextVisible(true);void addSources()}}><Plus size={19}/></button><select aria-label="对话模式" value={mode} disabled={pending || thinking} onChange={event => setMode(event.target.value as typeof mode)}><option value="auto">自动委派</option><option value="discuss">仅讨论</option></select><ModelPicker label="主助手模型" disabled={pending || thinking || (!!selected && !detail)} value={selectedModel} options={options} openRequest={modelOpenRequest} configuration={{value:selectedModel,onApply:config=>void changeModel(config)}} onSelect={choice => void changeModel(configForModel(selectedModel,choice))}/>
+
         </div>
           {thinking ? <button type="button" className="quiet-button" disabled={pending || !canStopReply} onClick={() => { if (!selected) return; setPending(true); void window.foreman.stopConversationReply(selected).then(value => { if (alive.current && selectedRef.current === value.conversation.id) setDetail(previous => mergeConversationDetails(previous, value)) }).catch(value => { if (alive.current) setError(message(value)) }).finally(() => { if (alive.current) setPending(false) }) }}><Square size={15} />{canStopReply ? '停止回复' : '正在处理任务'}</button> : <button className="primary conversation-send" type="submit" aria-label="发送消息" disabled={!connectorEnabled(settings,selectedModel.executor) || !draft.trim() || pending || !loaded || (!!selected && !detail)}>{pending ? <LoaderCircle className="spin" size={17} /> : <ArrowUp size={18} />}</button>}
         </footer>

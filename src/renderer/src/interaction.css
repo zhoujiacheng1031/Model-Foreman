@@ -1,6 +1,6 @@
 /* One visible focus owner per control. Rings stay inside scroll and popup bounds. */
-:root { --focus-width: 2px; --focus-color: var(--accent); --control-border: #6c8073; --control-height: 38px; }
-:root[data-theme="light"] { --control-border: #7f9486; }
+:root { --focus-width: 2px; --focus-color: var(--accent); --control-border: #575757; --control-height: 38px; }
+:root[data-theme="light"] { --control-border: #a5a5a5; }
 
 /* Editable surfaces have a visible resting edge in both themes. */
 :is(.app-shell,.onboarding-shell,.connector-page) :is(input:where(:not([type=checkbox]):not([type=radio]):not([type=range])),textarea,select) {

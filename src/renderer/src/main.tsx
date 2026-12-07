@@ -21,3 +21,5 @@ import './settings-page.css'
 import './workspace-pages.css'
 import './interaction.css'
 import './task-document.css'
+
+import './desktop-layout.css'
