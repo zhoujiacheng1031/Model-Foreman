@@ -34,6 +34,8 @@ import { branchSwitchSchema, roleSchema } from './validation'
 import { branchSwitchWorkBlocker } from '../shared/repository-branches'
 import { ConnectorDiscovery } from './connector-discovery'
 import { ConnectorHistoryImport } from './conversations/history-import'
+import { hasTerminatingProcesses, whenProcessTreesStopped } from './executors/process-tree'
+import { resolveVerificationCommands } from './verification/command-plan'
 
 let mainWindow: BrowserWindow | null = null
 let database: ForemanDatabase
@@ -54,6 +56,7 @@ let conversationSources: ConversationSources
 let conversationActivities:ConversationActivitiesService
 let connectorMaintenance:ConnectorMaintenanceService | undefined
 let decidingUpdateQuit = false
+let waitingForProcesses = false
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
@@ -200,6 +203,10 @@ function registerIpc(): void {
   ipcMain.handle('runs:approve', (_event, runId: string) => orchestrator.approve(runId))
   ipcMain.handle('runs:contract:update', (_event, runId: string, contract: import('../shared/contracts').ExecutionContract) => orchestrator.updateContract(runId, contract))
   ipcMain.handle('runs:verification:preview', (_event, runId: string, contract?: import('../shared/contracts').ExecutionContract) => orchestrator.previewVerification(runId, contract))
+  ipcMain.handle('verification:workspace-preview', (_event, workspace: string, settings: unknown) => {
+    if (typeof workspace !== 'string' || resolve(workspace) !== resolve(database.getSettings().workspace)) throw new Error('当前项目已变化，请刷新设置后重试。')
+    return resolveVerificationCommands(workspace, validated(appSettingsSchema.shape.verification, settings))
+  })
   ipcMain.handle('runs:command', async (_event, runId: string, command: RunCommand) => {
     if (command.type === 'resume') return goalRuntime.resumeRun(runId, command.instructions)
     if (command.type === 'pause') { await goalRuntime.pauseRun(runId); return database.getRun(runId)!.run }
@@ -307,6 +314,13 @@ app.on('before-quit', event => {
     return
   }
   scheduler?.stop(); githubFollowup?.stopScheduler(); conversationActivities?.stop(); conversations?.shutdown(); orchestrator?.shutdown()
+  if (hasTerminatingProcesses()) {
+    event.preventDefault()
+    if (!waitingForProcesses) {
+      waitingForProcesses = true
+      void whenProcessTreesStopped().then(() => { waitingForProcesses = false; app.quit() })
+    }
+  }
 })
 
 function desktopHandoffPrompt(run: import('../shared/contracts').RunSummary): string {

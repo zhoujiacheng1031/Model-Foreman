@@ -70,6 +70,14 @@
 .conversation-workspace-shell .conversation-composer footer>div>.model-picker { flex:0 1 360px; width:auto; min-width:0; margin-left:auto; }
 .conversation-workspace-shell .conversation-send { width:32px; height:32px; min-height:32px; border-radius:50%; }
 .conversation-workspace-shell .conversation-composer-hint { margin-top:6px; margin-bottom:10px; font-size:11px; }
+.conversation-workspace-shell .conversation-task { font-size:14px; }
+.conversation-workspace-shell .conversation-evidence :is(code,span) { font-size:12px; color:var(--muted); }
+@media(max-height:680px) {
+  .conversation-workspace-shell .conversation-composer { padding-block:7px; }
+  .conversation-workspace-shell .conversation-composer>footer { margin-top:4px; }
+  .conversation-workspace-shell .conversation-composer-context { padding-bottom:3px; margin-bottom:0; }
+  .conversation-workspace-shell .conversation-composer-hint { margin-bottom:5px; }
+}
 @media(max-width:1100px) {
   .conversation-workspace-shell .conversation-workspace { grid-template-columns:232px minmax(0,1fr); }
   .conversation-workspace-shell.sidebar-collapsed .conversation-workspace { grid-template-columns:minmax(0,1fr); }

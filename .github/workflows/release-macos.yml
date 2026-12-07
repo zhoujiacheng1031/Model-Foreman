@@ -41,7 +41,7 @@ jobs:
         run: node scripts/verify-macos-package.mjs
       - uses: actions/upload-artifact@v4
         with:
-          name: model-foreman-macos-${{ github.ref_name }}
+          name: model-foreman-macos-${{ github.run_id }}
           path: |
             release/*.dmg
             release/*.zip
@@ -60,15 +60,20 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
-      - run: npx vitest run tests/process-tree.test.ts tests/validation.test.ts tests/role-protocol.test.ts
+      - run: npm test -- --maxWorkers=2
       - run: npm run dist:win
       - name: Verify the NSIS application payload
         run: node scripts/verify-windows-package.mjs
+      - name: Install, launch, relaunch and uninstall the Windows application
+        shell: powershell
+        run: ./scripts/verify-windows-runtime.ps1
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: model-foreman-windows-${{ github.ref_name }}
+          name: model-foreman-windows-${{ github.run_id }}
           path: |
             release/*.exe
             release/*-windows-verification.json
+            output/windows-runtime/**
           if-no-files-found: error
           retention-days: 14

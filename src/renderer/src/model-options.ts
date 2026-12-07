@@ -1,9 +1,14 @@
-import type { Effort, ExecutorKind, ModelDefinition, RoleConfig } from '../../shared/contracts'
+import type { AppSettings, Effort, ExecutorCapability, ExecutorKind, ModelCapabilityScan, ModelDefinition, RoleConfig } from '../../shared/contracts'
 import { executorLabel, modelLabel, usesNativeEffort } from '../../shared/executors'
+import { executorReadiness, modelReadiness } from './runtime-readiness'
 
-export interface ModelChoice { executor: ExecutorKind; definition: ModelDefinition; note?: string }
+export interface ModelChoice { executor: ExecutorKind; definition: ModelDefinition; note?: string; connection?: ReturnType<typeof executorReadiness> }
 export interface ModelFamily { key: string; label: string; namespace: string; choices: ModelChoice[] }
-export interface ModelConnectorGroup { executor: ExecutorKind; families: ModelFamily[]; count: number }
+export interface ModelConnectorGroup { executor: ExecutorKind; families: ModelFamily[]; count: number; connection?: ReturnType<typeof executorReadiness> }
+export function describeModelChoice(settings: AppSettings, capabilities: ExecutorCapability[], scan: ModelCapabilityScan | null, executor: ExecutorKind, definition: ModelDefinition): ModelChoice {
+  const source = definition.source === 'discovered' ? '原生目录' : definition.source === 'custom' ? '手工配置' : '内置型号'
+  return { executor, definition, connection: executorReadiness(executor, capabilities), note: `${modelReadiness(settings, capabilities, scan, executor, definition.id).label} · ${source}` }
+}
 export function modelChoiceIsCurrent(choice:ModelChoice,value:{executor:ExecutorKind;model:string}):boolean {
   return choice.executor===value.executor&&choice.definition.id===value.model
 }
@@ -41,7 +46,7 @@ export function groupModelChoices(choices: ModelChoice[]): ModelConnectorGroup[]
   const groups: ModelConnectorGroup[] = []
   for (const choice of choices) {
     let group = groups.find(item => item.executor === choice.executor)
-    if (!group) { group = { executor: choice.executor, families: [], count: 0 }; groups.push(group) }
+    if (!group) { group = { executor: choice.executor, families: [], count: 0, connection: choice.connection }; groups.push(group) }
     if (group.families.some(family => family.choices.some(item => item.definition.id === choice.definition.id))) continue
     const info = modelFamily(choice)
     let family = group.families.find(item => item.key === info.key)

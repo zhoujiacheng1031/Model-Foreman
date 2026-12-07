@@ -31,6 +31,14 @@ class GuidedWorkspace extends FakeWorkspaceManager {
 }
 
 describe('DeliveryService', () => {
+  it('records the full structured file inventory when the display diff is truncated', async () => {
+    const database = new ForemanDatabase(':memory:', process.cwd()), manager = new FakeWorkspaceManager()
+    manager.inspect = async () => ({ diff: 'display truncated', stat: '3 files changed', filesChanged: 3, additions: 0, deletions: 0, truncated: true,
+      files: [{ path: '含空格 的文件.md', additions: 0, deletions: 0, binary: false }, { path: 'binary.bin', additions: 0, deletions: 0, binary: true }, { path: 'new.txt', oldPath: 'old.txt', additions: 0, deletions: 0, binary: false }] })
+    const run = preparedRun(database, 'completed')
+    const delivered = await new DeliveryService(database, manager, () => {}).merge(run.id)
+    expect(delivered.deliveryEvidence?.changedFiles).toEqual(['含空格 的文件.md', 'binary.bin', 'old.txt', 'new.txt'])
+  })
   it.each(['paused', 'awaiting_review_approval'] as const)('已停止的 %s 任务可以放弃并标记取消', async status => {
     const database = new ForemanDatabase(':memory:', process.cwd())
     const manager = new FakeWorkspaceManager()

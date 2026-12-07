@@ -74,7 +74,7 @@ export class StdioRpc {
       else pending.reject(new Error('客户端协议响应缺少结果'))
     }
   }
-  close(error = new Error('客户端连接已关闭')) { this.finish(error);terminateProcessTree(this.child) }
+  close(error = new Error('客户端连接已关闭')) { this.finish(error);return terminateProcessTree(this.child) }
   private finish(error: Error) {
     if (this.ended) return
     this.ended = error

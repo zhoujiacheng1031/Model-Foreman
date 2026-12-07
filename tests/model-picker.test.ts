@@ -2,14 +2,23 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { ModelPicker } from '../src/renderer/src/model-picker'
+import { defaultSettings } from '../src/main/storage/database'
 import { ModelEffortSelect } from '../src/renderer/src/model-effort-select'
 import type { RoleConfig } from '../src/shared/contracts'
-import { configForModel, modelEfforts, groupModelChoices, modelChoiceIsCurrent, modelChoiceLabel, modelChoiceMatches, modelChoicePath, modelFamily, modelVariantLabel, type ModelChoice } from '../src/renderer/src/model-options'
+import { configForModel, describeModelChoice, modelEfforts, groupModelChoices, modelChoiceIsCurrent, modelChoiceLabel, modelChoiceMatches, modelChoicePath, modelFamily, modelVariantLabel, type ModelChoice } from '../src/renderer/src/model-options'
 
 const choice=(executor:ModelChoice['executor'],id:string,label=id):ModelChoice=>({executor,definition:{id,label,efforts:['medium'],source:'discovered'}})
 const codex=[choice('codex','gpt-6.1-sol','GPT-6.1 Sol'),choice('codex','gpt-6.1-astra','GPT-6.1 Astra'),choice('codex','gpt-6.2-sol','GPT-6.2 Sol')]
 
 describe('hierarchical model choices',()=>{
+  it('distinguishes missing clients, signed-in accounts and historical model checks without promising current availability', () => {
+    const settings = defaultSettings('/repo'), definition = codex[0].definition
+    expect(describeModelChoice(settings, [{ kind: 'codex', installed: false, executable: 'codex', version: '', authenticationMessage: '' }], null, 'codex', definition).connection?.label).toBe('未安装')
+    const capabilities = [{ kind: 'codex' as const, installed: true, authenticated: true, executable: 'codex', version: '', authenticationMessage: '' }]
+    const choice = describeModelChoice(settings, capabilities, null, 'codex', definition)
+    expect(choice.connection?.label).toBe('已登录'); expect(choice.note).toContain('模型待检测')
+    expect(groupModelChoices([choice])[0].connection?.detail).toContain('单独检测')
+  })
   it('groups actual connector catalogs and series without inventing variants',()=>{
     const tree=groupModelChoices([...codex,choice('claude','claude-opus','Claude Opus（别名）')])
     expect(tree.map(group=>[group.executor,group.count])).toEqual([['codex',3],['claude',1]])

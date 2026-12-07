@@ -484,7 +484,7 @@ export interface WorkspaceInspection {
   filesChanged: number
   additions: number
   deletions: number
-  files?: Array<{ path: string; additions: number; deletions: number; binary: boolean }>
+  files?: Array<{ path: string; oldPath?: string; additions: number; deletions: number; binary: boolean }>
   truncated?: boolean
 }
 
@@ -550,6 +550,7 @@ export interface ForemanBridge extends ConversationBridge, HistoryImportBridge {
   approvePlan(runId: string): Promise<RunSummary>
   updateContract(runId: string, contract: ExecutionContract): Promise<RunSummary>
   previewVerification(runId: string, contract?: ExecutionContract): Promise<VerificationCommandPlan>
+  previewWorkspaceVerification(workspace: string, settings: VerificationSettings): Promise<VerificationCommandPlan>
   commandRun(runId: string, command: RunCommand): Promise<RunSummary>
   pauseRun(runId: string): Promise<void>
   resumeRun(runId: string, instructions?: string): Promise<RunSummary>

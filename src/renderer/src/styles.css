@@ -1848,6 +1848,17 @@ button > svg { flex-shrink:0; }
 .workflow-editor .role-card .role-card-head { padding-bottom:14px; }
 .settings-content .workflow-editor .parallel-agents-settings { margin:0; padding:0; border-top:0; }
 .workflow-editor-note { margin:12px 0 0; color:var(--muted); font-size:var(--font-sm); line-height:1.7; }
+.workflow-secondary { margin-top:16px; border-top:1px solid var(--line); padding-top:14px; }
+.workflow-secondary>summary { cursor:pointer; color:var(--muted); font-size:var(--font-md); padding:5px 0; }
+.workflow-secondary .workflow-presets { margin-top:14px; }
+.review-model-confidence { margin:12px 0; font-size:var(--font-sm); color:var(--muted); }
+.review-model-confidence>summary { cursor:pointer; }
+.settings-content .workflow-editor .executor-picker-options { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); padding:4px; gap:4px; }
+.settings-content .workflow-editor .executor-option-name { white-space:nowrap; overflow-wrap:normal; }
+.settings-content .workflow-editor .executor-option-surface { min-height:38px; padding:7px 12px 7px 7px; flex-direction:row; gap:7px; }
+.settings-content .workflow-editor .executor-option-icon,.settings-content .workflow-editor .executor-option-icon .executor-logo { width:18px; height:18px; min-width:18px; }
+.settings-content .workflow-editor .executor-option-icon .executor-logo img { width:18px; height:18px; }
+.settings-content .workflow-editor .executor-option-check { width:10px; height:10px; top:2px; right:2px; }
 @media (max-width:1100px) {
   .settings-layout { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
   .settings-group-nav { flex-direction:row; overflow:auto; padding:10px; border-right:0; border-bottom:1px solid var(--line); }

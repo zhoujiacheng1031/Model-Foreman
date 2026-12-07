@@ -28,7 +28,7 @@ describe('workspace change context',()=>{
       const result=await readWorkspaceChanges(root,'HEAD',30)
       expect(result).toMatchObject({filesChanged:1,additions:2,deletions:0,truncated:true})
       expect(result.files?.[0].path).toBe('initial.txt');expect(existsSync(join(root,'.git/index'))).toBe(false)
-      expect(parseNumstat('1\t2\t\0old.txt\0new.txt\0-\t-\tbinary.bin\0')).toEqual([{path:'new.txt',additions:1,deletions:2,binary:false},{path:'binary.bin',additions:0,deletions:0,binary:true}])
+      expect(parseNumstat('1\t2\t\0old.txt\0new.txt\0-\t-\tbinary.bin\0')).toEqual([{path:'new.txt',oldPath:'old.txt',additions:1,deletions:2,binary:false},{path:'binary.bin',additions:0,deletions:0,binary:true}])
     }finally{rmSync(root,{recursive:true,force:true})}
   })
 })

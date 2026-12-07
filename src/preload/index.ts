@@ -70,6 +70,7 @@ const bridge: ForemanBridge = {
   approvePlan: (runId: string) => ipcRenderer.invoke('runs:approve', runId),
   updateContract: (runId: string, contract: ExecutionContract) => ipcRenderer.invoke('runs:contract:update', runId, contract),
   previewVerification: (runId, contract) => ipcRenderer.invoke('runs:verification:preview', runId, contract),
+  previewWorkspaceVerification: (workspace, settings) => ipcRenderer.invoke('verification:workspace-preview', workspace, settings),
   commandRun: (runId: string, command: RunCommand) => ipcRenderer.invoke('runs:command', runId, command),
   pauseRun: (runId: string) => ipcRenderer.invoke('runs:pause', runId),
   resumeRun: (runId: string, instructions?: string) => ipcRenderer.invoke('runs:resume', runId, instructions),

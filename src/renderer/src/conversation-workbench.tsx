@@ -1,6 +1,6 @@
 import { ConversationWelcome } from './conversation-welcome'
 import { ModelPicker } from './model-picker'
-import { configForModel } from './model-options'
+import { configForModel, describeModelChoice } from './model-options'
 import { ConversationGuide } from './conversation-guide'
 import { ConversationClarification, ConversationInstructionsCard } from './conversation-instructions'
 import type { ConversationInstructionCommand } from '../../shared/conversations'
@@ -10,7 +10,7 @@ import type { WorkspaceActivity } from './ide-workspace'
 import type { WorkspaceFileRequest } from '../../shared/workspace-files'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowUp, Check, ChevronDown, ChevronRight, CircleHelp, FileDiff, FolderOpen, GitBranch, LoaderCircle, MessageSquare, Pause, Play, Plus, Search, Settings2, Square, Workflow } from 'lucide-react'
-import type { AppSettings, RoleConfig, RunCommand, RunSummary, WorkspaceInspection, GoalSummary, MemoryEntry } from '../../shared/contracts'
+import type { AppSettings, ExecutorCapability, RoleConfig, RunCommand, RunSummary, WorkspaceInspection, GoalSummary, MemoryEntry } from '../../shared/contracts'
 import type { Conversation, ConversationDetail, ConversationJob, ConversationActivityCommand } from '../../shared/conversations'
 import { executorLabel, modelLabel } from '../../shared/executors'
 import { runStatusLabel } from './run-presentation'
@@ -35,12 +35,13 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 const storageKey = (workspace: string, id: string) => `foreman:conversation:${encodeURIComponent(workspace)}:${id}`
 function readStored(key: string) { try { return window.localStorage.getItem(key) ?? '' } catch { return '' } }
 
-export function ConversationWorkbench({ settings, onOpenRun, onOpenGoal, onLegacy, requestedId, onRequestedHandled, active=true, auxiliaryLabel='工作区', children, onEnterChat, onSelectWorkflow, onConfigureWorkflow, onBeforeSend, projects, repository, projectRuns, selectedRunId, workspaceBusy, onProject, onProjectConversation, onProjects, onBranches, activity,scopeRunId,onScope,onOpenFile,onNavigate,editorBar,goals,selectedGoalId,memories,memoryFilter,onMemoryFilter,onActivity,sidebarFooter,historyRevision=0 }: {
+export function ConversationWorkbench({ settings, capabilities = [], onOpenRun, onOpenGoal, onLegacy, requestedId, onRequestedHandled, active=true, auxiliaryLabel='工作区', children, onEnterChat, onSelectWorkflow, onConfigureWorkflow, onBeforeSend, projects, repository, projectRuns, selectedRunId, workspaceBusy, onProject, onProjectConversation, onProjects, onBranches, activity,scopeRunId,onScope,onOpenFile,onNavigate,editorBar,goals,selectedGoalId,memories,memoryFilter,onMemoryFilter,onActivity,sidebarFooter,historyRevision=0 }: {
   historyRevision?:number
   onActivity?:(activity:WorkspaceActivity)=>void;sidebarFooter?:ReactNode
   goals?:GoalSummary[];selectedGoalId?:string;memories?:MemoryEntry[];memoryFilter?:string;onMemoryFilter?:(status:string)=>void
   activity?:WorkspaceActivity;scopeRunId?:string;onScope?:(id:string)=>void;onOpenFile?:(input:WorkspaceFileRequest)=>void;onNavigate?:(view:'runs'|'scm'|'goals'|'memory')=>void;editorBar?:ReactNode
   projects: WorkspaceProject[]; repository: RepositoryInspection; projectRuns: RunSummary[]; selectedRunId?: string; workspaceBusy?: boolean; onProject: (workspace:string)=>void; onProjectConversation:(workspace:string,id?:string)=>void; onProjects:(anchor?:HTMLElement)=>void; onBranches:(name?:string)=>void
+  capabilities?: ExecutorCapability[]
   settings: AppSettings; onOpenRun: (id: string) => void; onOpenGoal: (id:string)=>void; onLegacy: () => void; requestedId?:string; onRequestedHandled?:()=>void; active?:boolean; auxiliaryLabel?:string; children?:ReactNode; onEnterChat?:()=>void; onBeforeSend?: () => Promise<void>; onSelectWorkflow?: (id: string) => Promise<void>; onConfigureWorkflow?: () => void
 }) {
   const workspace = settings.workspace
@@ -269,7 +270,7 @@ export function ConversationWorkbench({ settings, onOpenRun, onOpenGoal, onLegac
   const activityCommand=async(command:ConversationActivityCommand)=>{if(!selected||pending||!window.foreman.commandConversationActivity)return;const id=selected;setPending(true);setError('');try{await window.foreman.commandConversationActivity(id,command);await refreshDetail()}catch(value){if(alive.current&&selectedRef.current===id)setError(message(value))}finally{if(alive.current)setPending(false)}}
   useEffect(()=>{if(requestedId){if(selectedRef.current!==requestedId)select(requestedId);onRequestedHandled?.()}},[requestedId])
   const selectedModel = detail?.conversation.model ?? newModel
-  const options = Object.entries(settings.models).flatMap(([executor, definitions]) => preferredModels(settings, executor as RoleConfig['executor'], definitions ?? []).map(definition => ({ executor: executor as RoleConfig['executor'], definition })))
+  const options = Object.entries(settings.models).flatMap(([executor, definitions]) => preferredModels(settings, executor as RoleConfig['executor'], definitions ?? []).map(definition => describeModelChoice(settings,capabilities,null,executor as RoleConfig['executor'],definition)))
 
   return <div className="conversation-workspace">
     <ProjectWorkspaceSidebar workspace={workspace} projects={projects} repository={repository} runs={projectRuns} conversations={conversations} selected={selected} selectedRunId={!active&&auxiliaryLabel==='任务工作区'?selectedRunId:undefined} busy={pending||!!workspaceBusy} loaded={loaded} onSelect={id=>{select(id);onEnterChat?.()}} onNew={()=>void create()} onProject={onProject} onConversation={onProjectConversation} onOpenRun={onOpenRun} onProjects={onProjects} onBranches={onBranches} onLegacy={onLegacy} activity={activity} scopeRunId={scopeRunId} onScope={onScope} onOpenFile={onOpenFile} onNavigate={onNavigate} goals={goals} selectedGoalId={selectedGoalId} onOpenGoal={onOpenGoal} memories={memories} memoryFilter={memoryFilter} onMemoryFilter={onMemoryFilter} onActivity={onActivity} footer={sidebarFooter} onConversationAction={conversationAction} onOpenLibrary={()=>setLibraryOpen(true)} conversationRevision={conversationRevision+historyRevision} managementError={managementError} managingId={managingId}/>

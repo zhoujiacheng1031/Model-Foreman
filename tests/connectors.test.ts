@@ -16,6 +16,13 @@ const props = {
 }
 
 describe('connector status ownership', () => {
+  it('prioritizes model validation after login and keeps runtime edits inside their own advanced section', () => {
+    const html = renderToStaticMarkup(createElement(ConnectorsView, { ...props, kind: 'claude', capabilities: [{ ...capability, authenticated: true }], scan: null }))
+    expect(html).toContain('class="primary">选择模型并验证')
+    expect(html).toContain('class="quiet-button"><svg')
+    expect(html.indexOf('id="cc-models"')).toBeLessThan(html.indexOf('cc-runtime-details'))
+    expect(html.indexOf('id="cc-models"')).toBeLessThan(html.indexOf('显示名称与强调色'))
+  })
   it('separates installed CLI and Desktop from missing authentication and historical model success', () => {
     const html = renderToStaticMarkup(createElement(ConnectorsView,{...props,kind:'claude'}))
     expect(html).toContain('Claude Code连接器详情')

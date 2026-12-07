@@ -7,6 +7,9 @@ import { CodexExecutor } from '../src/main/executors/codex'
 import { ExecutorRegistry } from '../src/main/executors/registry'
 import { Orchestrator } from '../src/main/orchestrator'
 import { recoveryFixture, step, waitFor } from './helpers/recovery'
+import { approvePendingInstructions } from './helpers/conversation-instructions'
+import { DeliveryService } from '../src/main/delivery'
+import { whenProcessTreesStopped } from '../src/main/executors/process-tree'
 
 it.skipIf(process.env.FOREMAN_CONVERSATION_LIVE !== '1')('真实主模型从讨论到委派，批准后完成实现、独立验证和审核', async () => {
   const f = await recoveryFixture([step('a')])
@@ -19,6 +22,7 @@ it.skipIf(process.env.FOREMAN_CONVERSATION_LIVE !== '1')('真实主模型从讨�
     f.db.deleteRun(f.id)
     for (const role of ['planner','implementer','reviewer'] as const) Object.assign(f.settings.roles[role], { executor: 'codex', model, effort: 'low' })
     f.settings.execution = { maxParallelAgents: 1, agents: [] }
+    f.settings.approvals = { planner: { autoApprove: false, minConfidence: .9 }, reviewer: { autoApprove: false, minConfidence: .9 } }
     f.db.saveSettings(f.settings)
     const id = runtime.create(f.root).conversation.id
     runtime.send({ conversationId: id, requestId: randomUUID(), text: '只讨论这个验收目标：新建 a.txt，UTF-8 内容严格等于单个字符 a，无换行；保持其他文件不变。请确认理解，先不要执行。', mode: 'discuss' })
@@ -26,6 +30,10 @@ it.skipIf(process.env.FOREMAN_CONVERSATION_LIVE !== '1')('真实主模型从讨�
     expect(runtime.get(id).turns[0].status).toBe('completed')
     expect(runtime.get(id).runs).toHaveLength(0)
     runtime.send({ conversationId: id, requestId: randomUUID(), text: '现在开始实施刚才确认的目标，并运行本地验证。请委派 standard 任务。', mode: 'auto' })
+    await waitFor(() => runtime.get(id).turns.at(-1)?.instructionProposal?.state === 'pending' || runtime.get(id).turns.at(-1)?.status === 'failed', 120000)
+    expect(runtime.get(id).runs).toHaveLength(0)
+    expect(runtime.get(id).turns.at(-1)?.instructionProposal?.state).toBe('pending')
+    await approvePendingInstructions(runtime, id)
     await waitFor(() => ['awaiting_approval','failed'].includes(runtime.get(id).runs[0]?.status ?? '') || runtime.get(id).turns[1]?.status === 'failed', 120000)
     if (process.env.FOREMAN_CONVERSATION_STEERING === '1') {
       const send = (text: string) => runtime.send({ conversationId: id, requestId: randomUUID(), text, mode: 'auto' })
@@ -53,9 +61,15 @@ it.skipIf(process.env.FOREMAN_CONVERSATION_LIVE !== '1')('真实主模型从讨�
     const completed = runtime.get(id), result = completed.runs[0]
     expect(result.verification?.status, result.error).toBe('passed')
     expect(result.reviewDecision?.verdict).toBe('approved')
-    expect(result.status).toBe('completed')
+    expect(result.status).toBe('awaiting_review_approval')
+    await runtime.command({ conversationId: id, runId: result.id, revision: completed.revisions[result.id], command: { type: 'approve_review' } })
     expect(readFileSync(join(result.executionWorkspace!, 'a.txt'), 'utf8')).toBe('a')
-    const report = { status: 'passed', model, platform: process.platform, verifiedAt: new Date().toISOString(), realModel: true, steering: process.env.FOREMAN_CONVERSATION_STEERING === '1', publicStreamFrames: streamFrames.length, discussionTurns: 1, delegatedRuns: completed.runs.length, approval: 'explicit-test-user-action', verification: result.verification?.status, review: result.reviewDecision?.verdict, resolution: result.resolution ?? 'open', file: 'a.txt', content: 'a', remoteWrites: 0 }
+    const merged = await new DeliveryService(f.db, f.manager, () => {}).merge(result.id)
+    expect(merged.resolution).toBe('merged')
+    expect(merged.deliveryEvidence?.changedFiles).toEqual(['a.txt'])
+    expect(readFileSync(join(f.root, 'a.txt'), 'utf8')).toBe('a')
+    expect(f.git('status', '--porcelain')).toBe('')
+    const report = { status: 'passed', model, platform: process.platform, verifiedAt: new Date().toISOString(), realModel: true, steering: process.env.FOREMAN_CONVERSATION_STEERING === '1', publicStreamFrames: streamFrames.length, discussionTurns: 1, delegatedRuns: completed.runs.length, instructionsConfirmedBeforeTaskCreation: true, approval: 'explicit-test-user-action', verification: result.verification?.status, review: result.reviewDecision?.verdict, resolution: merged.resolution, changedFiles: merged.deliveryEvidence?.changedFiles, file: 'a.txt', content: 'a', remoteWrites: 0 }
     if (process.env.FOREMAN_CONVERSATION_REPORT) writeFileSync(process.env.FOREMAN_CONVERSATION_REPORT, JSON.stringify(report, null, 2))
-  } finally { runtime.shutdown(); orchestrator.shutdown(); rmSync(f.root, { recursive: true, force: true }) }
+  } finally { runtime.shutdown(); orchestrator.shutdown(); await whenProcessTreesStopped(); rmSync(f.root, { recursive: true, force: true }) }
 }, 420000)

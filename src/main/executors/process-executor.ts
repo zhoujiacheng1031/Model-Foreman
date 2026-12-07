@@ -8,7 +8,7 @@ import { commandInvocation } from './command-launch'
 import { hasConnectorEnvironment, redactConnectorOutput } from './connector-context'
 
 export abstract class ProcessExecutor {
-  protected readonly children = new Map<string, { runId: string; child: ChildProcessWithoutNullStreams; cancelled: boolean }>()
+  protected readonly children = new Map<string, { runId: string; child: ChildProcessWithoutNullStreams; cancelled: boolean; stopping?: Promise<void> }>()
 
   protected runProcess(command: string, args: string[], request: ExecuteRequest, environment: NodeJS.ProcessEnv = {}): Promise<ExecuteResult> {
     return new Promise((resolve, reject) => {
@@ -21,7 +21,7 @@ export abstract class ProcessExecutor {
         stdio: ['pipe', 'pipe', 'pipe']
       })
       const executionId = request.executionId ?? `${request.runId}:${randomUUID()}`
-      const execution = { runId: request.runId, child, cancelled: false }
+      const execution: { runId: string; child: ChildProcessWithoutNullStreams; cancelled: boolean; stopping?: Promise<void> } = { runId: request.runId, child, cancelled: false }
       this.children.set(executionId, execution)
       let stdout = ''
       const protectedOutput=hasConnectorEnvironment()
@@ -43,7 +43,8 @@ export abstract class ProcessExecutor {
         for (const line of lines) if (line) this.emitStderr(request, line)
       })
       child.on('error', (error) => { this.children.delete(executionId); reject(error) })
-      child.on('close', (code) => {
+      child.on('close', async (code) => {
+        await execution.stopping
         const tail = stdoutDecoder.end()
         if (tail) { stdout += tail; if(!protectedOutput)request.emit({ runId: request.runId, phase: this.phaseFor(request.role), kind: 'stdout', message: tail }) }
         stdout=redactConnectorOutput(stdout);stderr=redactConnectorOutput(stderr)
@@ -66,13 +67,14 @@ export abstract class ProcessExecutor {
     return new Promise((resolve, reject) => {
       const env = { ...buildCliEnvironment(process.env, [command]), ...environment }
       const invocation = commandInvocation(command, args, env)
-      const child = spawn(invocation.command, invocation.args, { cwd: workspace, env, stdio: ['pipe', 'pipe', 'pipe'] })
-      let output = ''; let timedOut = false
-      const timer = setTimeout(() => { timedOut = true; child.kill('SIGTERM') }, 45_000)
+      const child = spawn(invocation.command, invocation.args, { cwd: workspace, env, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] })
+      let output = ''; let timedOut = false; let stopping: Promise<void> | undefined
+      const timer = setTimeout(() => { timedOut = true; stopping = terminateProcessTree(child) }, 45_000)
       child.stdout.on('data', (chunk: Buffer) => { output += chunk.toString() })
       child.stderr.on('data', (chunk: Buffer) => { output += chunk.toString() })
       child.on('error', (error) => { clearTimeout(timer); reject(error) })
-      child.on('close', (code) => {
+      child.on('close', async (code) => {
+        await stopping
         clearTimeout(timer)
         output=redactConnectorOutput(output)
         if (timedOut) reject(new Error(preflightTimeoutMessage(output)))
@@ -90,7 +92,7 @@ export abstract class ProcessExecutor {
     for (const execution of this.children.values()) {
       if (execution.runId !== runId || !execution.child.pid) continue
       execution.cancelled = true
-      terminateProcessTree(execution.child)
+      execution.stopping ??= terminateProcessTree(execution.child)
     }
   }
 

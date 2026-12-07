@@ -83,6 +83,7 @@
   window.workflowQA = { commands: [], starts: [], errors: [] }
   window.addEventListener('error', event => window.workflowQA.errors.push(event.message))
   window.foreman.previewVerification = async () => ({ mode: 'automatic', commands: ['npm test'], excluded: [] })
+  window.foreman.previewWorkspaceVerification = async (_workspace, settings) => ({ mode: !settings.enabled ? 'disabled' : settings.commands.length ? 'configured' : 'automatic', commands: !settings.enabled ? [] : settings.commands.length ? settings.commands : ['npm run typecheck', 'npm test'], excluded: [] })
   window.foreman.startRun = async input => { window.workflowQA.starts.push(input); Object.assign(run, input, { status: 'queued' }); return run }
   if (scenario === 'github-loop' || scenario === 'github-pr-create') {
     const head = 'a'.repeat(40)

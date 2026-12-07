@@ -6,6 +6,7 @@ vi.mock('node:child_process', async (original) => ({ ...await original<typeof im
 afterEach(() => vi.clearAllMocks())
 describe('Windows process boundaries', () => {
   it('targets the selected PID and its descendants with taskkill', async () => {
+    vi.mocked(execFile).mockImplementationOnce((...args: any[]) => { args.at(-1)(null); return undefined as any })
     const child = spawn(process.execPath, ['-e', 'setTimeout(()=>{},10000)'])
     try {
       terminateProcessTree(child, 'win32')

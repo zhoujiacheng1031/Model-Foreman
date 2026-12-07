@@ -5,6 +5,7 @@ import { ForemanDatabase } from '../storage/database'
 import { Orchestrator } from '../orchestrator'
 import { DeliveryService } from '../delivery'
 import { ensureWorkspaceBaseline } from '../workspace/bootstrap'
+import { workspaceContentTree } from '../workspace/content-tree'
 import { reviewDeliveryBlockers } from '../../shared/review-policy'
 import { goalBudgetExceeded } from './budget'
 import { RunOperationBusyError, runOperations } from '../run-operations'
@@ -156,16 +157,16 @@ export class GoalRuntime {
     }
 
     const completed = new Set(detail.tasks.filter((task) => task.status === 'completed').map((task) => task.id))
-    if (detail.tasks.every((task) => task.status === 'completed')) {
-      const valid = detail.tasks.every((task) => task.evidence?.merged && task.evidence.reviewerVerdict === 'approved' && task.evidence.verificationStatus === 'passed')
-      return valid ? void this.db.updateGoal(id, { status: 'completed', currentTaskId: undefined, terminalReason: '全部成功标准均有已合并的审核与验证证据' }) : this.failGoal(id, '最终证据审计失败')
-    }
-
     const observed = await this.fingerprint(detail.goal.workspace)
     if (!['active', 'waiting_approval'].includes(this.required(id).goal.status)) return
     if (detail.goal.workspaceFingerprint && observed !== detail.goal.workspaceFingerprint) {
       for (const task of detail.tasks.filter((item) => item.status === 'completed')) this.db.updateGoalTask(task.id, { status: 'invalidated' })
       this.db.updateGoal(id, { status: 'paused', terminalReason: '检测到 Foreman 之外的工作区变化；已完成证据需要重新验证' }); return
+    }
+
+    if (detail.tasks.every((task) => task.status === 'completed')) {
+      const valid = detail.tasks.every((task) => task.evidence?.merged && task.evidence.reviewerVerdict === 'approved' && task.evidence.verificationStatus === 'passed')
+      return valid ? void this.db.updateGoal(id, { status: 'completed', currentTaskId: undefined, terminalReason: '全部成功标准均有已合并的审核与验证证据' }) : this.failGoal(id, '最终证据审计失败')
     }
 
     for (const task of detail.tasks.filter((item) => item.status === 'pending' && item.dependencies.every((dependency) => completed.has(dependency)))) this.db.updateGoalTask(task.id, { status: 'ready' })
@@ -213,7 +214,7 @@ export class DurableScheduler {
 
 async function gitFingerprint(workspace: string): Promise<string> {
   const baseline = await ensureWorkspaceBaseline(workspace)
-  return createHash('sha256').update(await capture(baseline.repository, ['rev-parse','HEAD'])).update(await capture(baseline.repository, ['status','--porcelain=v1','-z'])).digest('hex')
+  return createHash('sha256').update(await capture(baseline.repository, ['rev-parse','HEAD'])).update(await capture(baseline.repository, ['status','--porcelain=v1','-z'])).update(await capture(baseline.repository, ['diff','--cached','--binary','--no-ext-diff','--no-textconv','HEAD'])).update(await workspaceContentTree(baseline.repository)).digest('hex')
 }
 function capture(cwd: string, args: string[]): Promise<Buffer> { return new Promise((resolve,reject) => { const child=spawn('git',args,{cwd}); const chunks:Buffer[]=[]; child.stdout.on('data',(chunk:Buffer)=>chunks.push(chunk)); child.on('error',reject); child.on('close',(code)=>code===0?resolve(Buffer.concat(chunks)):reject(new Error(`git ${args[0]} exited ${code}`))) }) }
 function message(error: unknown) { return error instanceof Error ? error.message : String(error) }
