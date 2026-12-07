@@ -43,12 +43,12 @@
 .conversation-workspace-shell .workspace-tree-chat { min-height:34px; font-size:14px; }
 .conversation-workspace-shell .workspace-conversation-library { min-height:36px; margin:8px 12px 12px; padding:8px 10px; border:0; border-radius:8px; background:transparent; font-size:12px; color:var(--soft); }
 .conversation-workspace-shell .workspace-conversation-library:hover { background:var(--surface-hover); color:var(--ink); }
-.conversation-workspace-shell .conversation-main { --conversation-content-width:740px; --conversation-inline-start:max(16px,calc(100% - var(--conversation-content-width) - 16px)); }
-.conversation-workspace-shell :is(.conversation-composer-context,.conversation-composer,.conversation-composer-hint) { margin-left:var(--conversation-inline-start); margin-right:16px; }
+.conversation-workspace-shell .conversation-main { --conversation-content-width:740px; --conversation-gutter:max(16px,calc((100% - var(--conversation-content-width))/2)); }
+.conversation-workspace-shell :is(.conversation-composer-context,.conversation-composer,.conversation-composer-hint) { margin-inline:var(--conversation-gutter); }
 .conversation-workspace-shell .conversation-heading { height:48px; min-height:48px; padding:8px 24px; }
 .conversation-workspace-shell .conversation-heading b { font-size:13px; font-weight:500; }
 .conversation-workspace-shell .conversation-heading-actions .quiet-button { min-height:32px; padding:5px 9px; border:0; background:transparent; color:var(--soft); font-size:12px; }
-.conversation-workspace-shell .conversation-messages { display:flex; flex-direction:column; padding-left:var(--conversation-inline-start); padding-right:16px; }
+.conversation-workspace-shell .conversation-messages { display:flex; flex-direction:column; padding-inline:var(--conversation-gutter); }
 .conversation-workspace-shell .conversation-welcome { flex:1; width:100%; min-height:200px; max-width:none; margin:0 auto; padding:30px 0 70px; gap:20px; }
 .conversation-workspace-shell .conversation-welcome>.foreman-cat { color:var(--soft); opacity:.75; }
 .conversation-workspace-shell .conversation-welcome h1 { margin:0; font-size:clamp(23px,1.8vw,28px); font-weight:500; line-height:1.55; letter-spacing:-.6px; text-wrap:balance; }
@@ -78,7 +78,6 @@
 @media(max-width:900px) {
   .conversation-workspace-shell .conversation-workspace { grid-template-columns:210px minmax(0,1fr); }
   .conversation-workspace-shell.sidebar-collapsed .conversation-workspace { grid-template-columns:minmax(0,1fr); }
-  .conversation-workspace-shell :is(.conversation-composer-context,.conversation-composer,.conversation-composer-hint) { margin-inline:16px; }
   .conversation-composer-context>button:nth-child(2)>span { display:none; }
   .conversation-workspace-shell .conversation-heading-actions .conversation-guide-trigger>span { display:none; }
 }

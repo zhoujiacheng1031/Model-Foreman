@@ -1,3 +1,4 @@
+import { ConversationWelcome } from './conversation-welcome'
 import { ModelPicker } from './model-picker'
 import { configForModel } from './model-options'
 import { ConversationGuide } from './conversation-guide'
@@ -279,7 +280,7 @@ export function ConversationWorkbench({ settings, onOpenRun, onOpenGoal, onLegac
       <div className="conversation-stage"><div className="conversation-chat">
       {detail && <ConversationCoordination detail={detail} onSaved={value => { if (selectedRef.current === value.conversation.id) setDetail(previous => mergeConversationDetails(previous,value)) }} />}
       <div className="conversation-messages" ref={scroll} onScroll={() => { const node = scroll.current; if (node) follow.current = node.scrollHeight - node.scrollTop - node.clientHeight < 100 }}>
-        {!detail?.turns.length && <div className="conversation-welcome"><ForemanCat size={48} aria-hidden="true" /><h1>想在 {workspace.split(/[\\/]/).filter(Boolean).at(-1)} 中完成什么？</h1></div>}
+        <ConversationWelcome workspace={workspace} ready={loaded&&(!selected||detail?.conversation.id===selected)} detail={detail}/>
         {detail?.turns.map(turn => <article className="conversation-turn" id={`conversation-turn-${turn.id}`} key={turn.id}>
           <div className="conversation-user"><span>你</span><p>{turn.text}</p>{turn.mode === 'discuss' && <small>仅讨论</small>}</div>
           <div className="conversation-assistant"><span><ForemanCat size={16} />主助手<small>{modelLabel(turn.model.model)}{turn.usage ? ` · ${(turn.usage.inputTokens + turn.usage.outputTokens).toLocaleString()} tokens${turn.usage.costUsd !== undefined ? ` · $${turn.usage.costUsd.toFixed(3)}` : ''}` : ''}</small></span>

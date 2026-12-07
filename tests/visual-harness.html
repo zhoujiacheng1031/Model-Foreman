@@ -514,4 +514,21 @@ if (new URLSearchParams(location.search).has('model-picker')) {
   }
 }
 </script>
+<script>
+// Reproduce a continued conversation containing only linked history, without touching native data.
+if (new URLSearchParams(location.search).get('layout-fixture') === 'linked') {
+  const baseGet = window.foreman.getConversation
+  let linkedPolicy={maxConcurrentRuns:2,maxTasks:20,maxModelCalls:80}, linkedPolicyVersion=0
+  Object.assign(run, {status:'completed', resolution:'merged',
+    implementationReport:{summary:'已完成认证模块的兼容性修复，保留原接口并记录验证与审核证据。',filesChanged:['src/auth/token.ts'],commandsRun:['npm test'],unresolved:[]},
+    verification:structuredClone(verification),reviewDecision:{verdict:'approved',summary:'实现与验收标准一致，审核通过。',findings:[],confidence:.99}})
+  if (new URLSearchParams(location.search).has('layout-long')) run.implementationReport.summary = Array.from({length:24},(_,index)=>`第 ${index+1} 项：保留接口与历史上下文，检查独立验证和审核证据。`).join('\n')+'\n'+('source/very-long-path-'.repeat(60))
+  window.foreman.getConversation = async id => {
+    const value = await baseGet(id)
+    if (!value.runs.some(item=>item.id===run.id)) return value
+    return {...value, conversation:{...value.conversation,policy:structuredClone(linkedPolicy),policyVersion:linkedPolicyVersion}, turns:[], runs:[structuredClone(run)], linkedRunIds:[run.id], revisions:{[run.id]:run.updatedAt}, usage:{modelCalls:0,activeCalls:0,tokens:0,costUsd:0,unknownTokenCalls:0,unknownCostCalls:0,tasks:1}}
+  }
+  window.foreman.setConversationPolicy=async(id,_version,policy)=>{linkedPolicy=structuredClone(policy);linkedPolicyVersion++;return window.foreman.getConversation(id)}
+}
+</script>
 <script src="./browser/instruction-fixture.js"></script>
