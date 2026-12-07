@@ -8,7 +8,7 @@ export function desktopWindowOptions(platform: NodeJS.Platform): BrowserWindowCo
   return {
     width:1480, height:940, minWidth:840, minHeight:620, show:false,
     titleBarStyle:platform === 'darwin' ? 'hiddenInset' : 'default',
-    ...(platform === 'darwin' ? { trafficLightPosition:{ x:16, y:19 } } : {}),
+    ...(platform === 'darwin' ? { trafficLightPosition:{ x:16, y:11 } } : {}),
     backgroundColor:platform === 'darwin' || platform === 'win32' ? '#00000000' : '#171b1c',
     ...material
   }

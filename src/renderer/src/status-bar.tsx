@@ -1,5 +1,5 @@
 import { connectorEnabled } from '../../shared/connector-preferences'
-import { ArrowDown, ArrowUp, CircleDot, GitBranch, Github, Plug, TerminalSquare, FolderOpen, PanelBottomOpen } from 'lucide-react'
+import { ArrowDown, ArrowUp, FileText, GitBranch, Github, Plug, TerminalSquare, FolderOpen } from 'lucide-react'
 import type { AppSettings, ExecutorCapability, GitHubDeliveryStatus, RepositoryInspection, RunSummary } from '../../shared/contracts'
 import { executorLabel } from '../../shared/executors'
 import { runStatusLabel } from './run-presentation'
@@ -28,8 +28,8 @@ export function repositoryStatus(repository: RepositoryInspection) {
   }
 }
 
-export function AppStatusBar({ settings, repository, github, capabilities, runningCount, repositoryError, busy, onProject, onConnectors, onRuns, onRefresh, onTerminal, onBranches, onGitHub, selectedRun, unresolvedCount=0, outputOpen=false, onOutput }: {
-  onBranches?:()=>void;onGitHub?:()=>void;selectedRun?:RunSummary;unresolvedCount?:number;outputOpen?:boolean;onOutput?:()=>void
+export function AppStatusBar({ settings, repository, github, capabilities, runningCount, repositoryError, busy, onProject, onConnectors, onRuns, onRefresh, onTerminal, onBranches, onGitHub, selectedRun, unresolvedCount=0, onOpenRun }: {
+  onBranches?:()=>void;onGitHub?:()=>void;selectedRun?:RunSummary;unresolvedCount?:number;onOpenRun:(id:string)=>void
   settings: AppSettings | null; repository: RepositoryInspection; github: GitHubDeliveryStatus; capabilities: ExecutorCapability[]
   runningCount: number; repositoryError: string; busy?: string
   onProject: (anchor?:HTMLElement) => void; onConnectors: () => void; onRuns: () => void; onRefresh: () => void; onTerminal: () => void
@@ -45,9 +45,8 @@ export function AppStatusBar({ settings, repository, github, capabilities, runni
       {current && repository.connected && <button className={`statusbar-changes${repository.conflicts || repositoryError ? ' warning' : ''}`} disabled={busy === 'repository'} title={repositoryError || `${git.detail}\n点击刷新 Git 与 GitHub 状态`} aria-label="刷新项目状态" onClick={onRefresh}><span>{repositoryError ? 'Git 状态待刷新' : git.changes}</span>{repository.upstream && <span className="statusbar-sync"><ArrowDown size={11} />{repository.behind}<ArrowUp size={11} />{repository.ahead}</span>}</button>}
       <button className="statusbar-github" title={github.message || githubLabel} aria-label={`查看 GitHub 状态：${githubLabel}`} disabled={!settings} onClick={onGitHub??(()=>onProject())}><Github size={13} /><span>{githubLabel}</span></button>
     </div>
-    <div className="statusbar-group statusbar-task-state">{onOutput?<button aria-label="运行详情" aria-expanded={outputOpen} onClick={onOutput} title={selectedRun?`${selectedRun.title} · ${runStatusLabel(selectedRun)}`:'按需查看所选任务的输出、验证与问题'}><PanelBottomOpen size={13}/><span>{selectedRun?`${selectedRun.title} · ${runStatusLabel(selectedRun)}`:runningCount?`${runningCount} 项运行中`:unresolvedCount?`${unresolvedCount} 项待处理任务`:'暂无进行中任务'}</span></button>:null}</div>
+    <div className="statusbar-group statusbar-task-state"><button aria-label={selectedRun?'查看当前任务详情':'查看任务列表'} disabled={!settings} onClick={()=>selectedRun?onOpenRun(selectedRun.id):onRuns()} title={selectedRun?`${selectedRun.title} · ${runStatusLabel(selectedRun)}\n查看任务详情、日志与验证结果`:'打开任务列表，查看进度与待处理事项'}><FileText size={13}/><span>{selectedRun?`${selectedRun.title} · ${runStatusLabel(selectedRun)}`:runningCount?`${runningCount} 项运行中`:unresolvedCount?`${unresolvedCount} 项待处理任务`:'暂无进行中任务'}</span></button></div>
     <div className="statusbar-group statusbar-tools">
-      {!onOutput && runningCount > 0 && <button className="statusbar-running" title="查看运行记录" onClick={onRuns}><CircleDot size={12} /><span>{runningCount} 个运行中</span></button>}
       <button className={`statusbar-connection ${connectors.state}`} title={`打开连接器管理\n${connectors.detail}`} aria-label={`连接器状态：${connectors.label}`} disabled={!settings} onClick={onConnectors}><Plug size={13} /><span><span className="statusbar-connection-label">连接器 </span>{connectors.label}</span></button>
       <button className="statusbar-terminal" aria-label="打开命令行" title={`打开源项目终端${settings ? `：${settings.workspace}` : ''}`} disabled={!settings || busy === 'terminal'} onClick={onTerminal}><TerminalSquare size={14} /><span>终端</span></button>
     </div>

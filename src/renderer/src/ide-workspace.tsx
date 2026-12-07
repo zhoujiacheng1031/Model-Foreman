@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ChevronDown, ChevronRight, File, Folder, RefreshCw, X, PanelBottomClose, PanelBottomOpen, GitBranch, FileCode2 } from 'lucide-react'
-import type { RunEvent, RunSummary, WorkspaceInspection } from '../../shared/contracts'
+import { ChevronDown, ChevronRight, File, Folder, RefreshCw, X, FileCode2 } from 'lucide-react'
+import type { RunSummary, WorkspaceInspection } from '../../shared/contracts'
 import type { WorkspaceDirectory, WorkspaceFilePreview, WorkspaceFileRequest } from '../../shared/workspace-files'
 import { workspaceTabId } from './workspace-tabs'
 import { DiffPanel } from './diff-view'
-import { runStatusLabel } from './run-presentation'
 
 export type WorkspaceActivity = 'explorer' | 'conversations' | 'tasks' | 'scm' | 'goals' | 'memory' | 'settings'
 export const activityNames: Record<WorkspaceActivity,string> = {explorer:'资源管理器',conversations:'对话',tasks:'任务',scm:'源代码管理',goals:'长期目标',memory:'记忆',settings:'设置'}
@@ -39,9 +38,4 @@ export function EditorTabs({tabs,active,onSelect,onClose}:{tabs:EditorTab[];acti
   // The sidebar owns page navigation. Tabs are useful only for multiple open documents.
   if(tabs.length<2||!tabs.some(tab=>tab.id===active))return null
   return <div className="ide-editor-bar" ref={bar}><div className="ide-editor-tabs" role="tablist" aria-label="工作区文档">{tabs.map((tab,index)=><div className={`ide-editor-tab ${active===tab.id?'selected':''}`} key={tab.id} data-kind={tab.kind==='task'?tab.id.split(':')[0]:tab.kind}><button id={tab.kind==='task'?workspaceTabId(tab.id):`ide-tab-${tab.id.replace(/[^a-zA-Z0-9-]/g,'-')}`} role="tab" aria-selected={active===tab.id} tabIndex={active===tab.id?0:-1} title={tab.title} onClick={()=>onSelect(tab.id)} onKeyDown={event=>{const next=event.key==='ArrowRight'?(index+1)%tabs.length:event.key==='ArrowLeft'?(index+tabs.length-1)%tabs.length:event.key==='Home'?0:event.key==='End'?tabs.length-1:-1;if(next<0)return;event.preventDefault();onSelect(tabs[next].id);event.currentTarget.closest('[role=tablist]')?.querySelectorAll<HTMLButtonElement>('[role=tab]')[next]?.focus()}}>{tab.kind==='file'?<FileCode2 size={14}/>:<File size={14}/>}<span>{tab.title}</span>{tab.dirty&&<i title="草稿已在本机保存">●</i>}</button><button aria-label={`关闭 ${tab.title}`} className="ide-tab-close" onClick={()=>onClose(tab.id)}><X size={12}/></button></div>)}</div></div>
-}
-export function WorkspaceOutput({run,events,open,onClose}:{run?:RunSummary;events:RunEvent[];open:boolean;onClose:()=>void}) {
-  const [tab,setTab]=useState<'output'|'verification'|'problems'>('output')
-  if(!open)return null
-  return <section className="ide-output expanded" aria-label="任务输出面板"><header><button className="quiet-button" aria-label="收起输出面板" onClick={onClose}><PanelBottomClose size={14}/></button><div role="tablist" aria-label="输出分类">{([['output','输出'],['verification','验证'],['problems','问题']] as const).map(([id,label])=><button role="tab" key={id} aria-selected={open&&tab===id} onClick={()=>setTab(id)}>{label}</button>)}</div><span title={run?.title}>{run?`${run.title} · ${runStatusLabel(run)}`:'未选择任务'}</span></header>{open&&<div className="ide-output-content" role="region" aria-label={tab==='output'?'任务运行输出':tab==='verification'?'任务验证摘要':'任务审核问题'}>{!run?<p>从任务侧栏选择一项任务，查看其输出和证据。</p>:tab==='output'?events.length?<pre>{events.slice(-200).map(event=>`[${event.at}] [${event.phase}] ${event.message}`).join('\n')}</pre>:<p>此任务暂无输出。</p>:tab==='verification'?<><b>独立验证 · {run.verification?.status??'尚未运行'}</b><p>{run.verification?`${run.verification.checks.length} 项检查 · ${run.verification.completedAt}`:'实现完成后运行验证；完整证据位于任务的验证页。'}</p></>:run.reviewDecision?.findings.length?<ul>{run.reviewDecision.findings.map((finding,i)=><li key={i}><b>{finding.severity} · {finding.title}</b><p>{finding.requiredChange}</p></li>)}</ul>:<p>{run.reviewDecision?'审核未报告问题。':'尚无审核结论。'}</p>}</div>}</section>
 }

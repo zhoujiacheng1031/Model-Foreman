@@ -299,14 +299,16 @@ describe('renderer layout contracts', () => {
     expect(styles).toMatch(/\.model-capability-grid\s*\{[^}]*grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/)
   })
 
-  it('keeps existing tasks in one document with section navigation and an independent output panel', () => {
+  it('keeps task evidence and output in one document with section navigation', () => {
     const taskStyles = readFileSync(new URL('../src/renderer/src/task-document.css', import.meta.url), 'utf8')
     expect(app).toContain('<TaskDocumentHeader')
     expect(app).toContain('<summary>任务要求与执行上下文</summary>')
     expect(app).toContain('className="task-document-body"')
     expect(app).toContain('className="task-document-footer"')
     expect(app).not.toContain('className="run-detail-layout inspector-pane"')
-    expect(app).toContain('<WorkspaceOutput open={outputOpen}')
+    expect(app).not.toContain('WorkspaceOutput')
+    expect(app).toContain("runTab === 'verification'")
+    expect(app).toContain("runTab === 'logs'")
     expect(taskStyles).toMatch(/\.task-document-panel\s*\{[^}]*overflow:auto/)
   })
 

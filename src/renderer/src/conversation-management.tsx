@@ -10,11 +10,13 @@ const errorMessage=(value:unknown)=>(value instanceof Error?value.message:String
 const projectName=(workspace:string)=>workspace.split(/[\\/]/).filter(Boolean).at(-1)||workspace
 
 export function ConversationActions({conversation,disabled,onAction}:{conversation:Conversation;disabled?:boolean;onAction:(conversation:Conversation,action:ConversationMenuAction)=>void}) {
-  return <ActionMenu compact label={`对话操作：${conversation.title}`}>
-    <button disabled={disabled} onClick={()=>onAction(conversation,'rename')}><PencilLine size={15}/>重命名</button>
-    {!conversation.archivedAt&&<button disabled={disabled} onClick={()=>onAction(conversation,'pin')}>{conversation.pinnedAt?<PinOff size={15}/>:<Pin size={15}/>} {conversation.pinnedAt?'取消置顶':'置顶对话'}</button>}
-    <button disabled={disabled} onClick={()=>onAction(conversation,'archive')}>{conversation.archivedAt?<ArchiveRestore size={15}/>:<Archive size={15}/>} {conversation.archivedAt?'恢复到对话列表':'归档对话'}</button>
-    <button className="danger-button" disabled={disabled} onClick={()=>onAction(conversation,'delete')}><Trash2 size={15}/>删除对话</button>
+  const pinLabel = conversation.pinnedAt ? '取消置顶' : '置顶对话'
+  const archiveLabel = conversation.archivedAt ? '恢复到对话列表' : '归档对话'
+  return <ActionMenu compact contentClassName="conversation-actions-menu" label={`对话操作：${conversation.title}`}>
+    <button type="button" title="重命名" aria-label="重命名" disabled={disabled} onClick={()=>onAction(conversation,'rename')}><PencilLine size={16}/></button>
+    {!conversation.archivedAt&&<button type="button" title={pinLabel} aria-label={pinLabel} disabled={disabled} onClick={()=>onAction(conversation,'pin')}>{conversation.pinnedAt?<PinOff size={16}/>:<Pin size={16}/>}</button>}
+    <button type="button" title={archiveLabel} aria-label={archiveLabel} disabled={disabled} onClick={()=>onAction(conversation,'archive')}>{conversation.archivedAt?<ArchiveRestore size={16}/>:<Archive size={16}/>}</button>
+    <button type="button" className="danger-button" title="删除对话" aria-label="删除对话" disabled={disabled} onClick={()=>onAction(conversation,'delete')}><Trash2 size={16}/></button>
   </ActionMenu>
 }
 

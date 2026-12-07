@@ -43,7 +43,7 @@
 .conversation-workspace-shell .workspace-conversation-library { min-height:36px; margin:8px 12px 12px; padding:8px 10px; border:0; border-radius:8px; background:transparent; font-size:12px; color:var(--soft); }
 .conversation-workspace-shell .workspace-conversation-library:hover { background:var(--surface-hover); color:var(--ink); }
 .conversation-workspace-shell .conversation-main { --conversation-content-width:740px; --conversation-gutter:max(16px,calc((100% - var(--conversation-content-width))/2)); }
-.conversation-workspace-shell :is(.conversation-composer-context,.conversation-composer,.conversation-composer-hint) { margin-inline:var(--conversation-gutter); }
+.conversation-workspace-shell :is(.conversation-composer,.conversation-composer-hint) { margin-inline:var(--conversation-gutter); }
 .conversation-workspace-shell .conversation-heading { height:48px; min-height:48px; padding:8px 24px; }
 .conversation-workspace-shell .conversation-heading b { font-size:13px; font-weight:500; }
 .conversation-workspace-shell .conversation-heading-actions .quiet-button { min-height:32px; padding:5px 9px; border:0; background:transparent; color:var(--soft); font-size:12px; }
@@ -51,7 +51,7 @@
 .conversation-workspace-shell .conversation-welcome { flex:1; width:100%; min-height:200px; max-width:none; margin:0 auto; padding:30px 0 70px; gap:20px; }
 .conversation-workspace-shell .conversation-welcome>.foreman-cat { color:var(--soft); opacity:.75; }
 .conversation-workspace-shell .conversation-welcome h1 { margin:0; font-size:clamp(23px,1.8vw,28px); font-weight:500; line-height:1.55; letter-spacing:-.6px; text-wrap:balance; }
-.conversation-composer-context { display:flex; align-items:center; gap:5px; min-width:0; flex:none; margin:0 max(24px,calc((100% - var(--conversation-content-width))/2)); padding:8px 10px; border:1px solid var(--line); border-bottom:0; border-radius:14px 14px 0 0; background:var(--surface-raised); }
+.conversation-composer-context { display:flex; align-items:center; gap:5px; min-width:0; margin:0 0 4px; padding:0 0 6px; border:0; border-bottom:1px solid var(--line); border-radius:0; background:transparent; }
 .conversation-composer-context>button { display:flex; align-items:center; gap:7px; min-width:0; padding:5px 7px; border:0; border-radius:6px; background:transparent; color:var(--muted); font-size:12px; cursor:pointer; }
 .conversation-composer-context>button:hover { color:var(--ink); background:var(--surface-hover); }
 .conversation-composer-context>button>span { max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

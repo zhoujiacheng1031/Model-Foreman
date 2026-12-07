@@ -1,4 +1,3 @@
-const root='/Users/zhoujiacheng/Documents/4me'
 export async function verifyConversationNavigation(page,{output,width=1480,height=940}){
   const fs=await import('node:fs/promises'),suffix=width<=900?'narrow':'wide',states=[]
   await page.goto(`http://127.0.0.1:5188/tests/visual-harness.html?scenario=conversation-steering&case=ide-host-${Date.now()}`)
@@ -41,7 +40,7 @@ export async function verifyConversationNavigation(page,{output,width=1480,heigh
   await page.click(`button[id="${runDocument.id}"]`);await page.waitForSelector('#workspace-run-panel');await inspect('switch-run-document');if(await page.evaluate(()=>!!document.querySelector('iframe').contentDocument.querySelector('.approval-dialog[open]')))await page.click('loc=role:button[name="缩小到右侧"]')
   const taskTabs=await page.evaluate(()=>{const d=document.querySelector('iframe').contentDocument;return [...d.querySelectorAll('.run-detail-tabs button')].map(e=>e.textContent)})
   for(let i=0;i<taskTabs.length;i++){await page.click(`.run-detail-tabs button:nth-child(${i+1})`);await inspect(`task-${taskTabs[i]}`)}
-  await page.click('button[aria-label="运行详情"]');await page.click('.ide-output [role="tab"]:nth-child(1)');await page.waitForSelector('.ide-output.expanded');await inspect('output');await capture('output');await page.click('button[aria-label="收起输出面板"]')
+  await page.click('button[aria-label="主对话"]');await page.click('button[aria-label="查看当前任务详情"]');await page.waitForSelector('#workspace-run-panel');await inspect('task-status-entry');if(await page.evaluate(()=>!!document.querySelector('iframe').contentDocument.querySelector('.ide-output')))throw Error('Standalone output panel returned')
   await page.click('button[aria-label="长期目标"]');await page.waitForSelector('.goal-page, .goals-page');await inspect('goals');await capture('goals')
   await page.click('button[aria-label="记忆治理"]');await page.waitForSelector('.memory-page');await page.click('.ide-sidebar-content .ide-list-row:nth-of-type(3)');await page.waitForFunction(()=>{const d=document.querySelector('iframe').contentDocument;return d.querySelector('.memory-status-filter select')?.value==='approved'});await inspect('memory-filter');await capture('memory')
   // The sidebar returns to the original chat; top-level pages do not accumulate document tabs.

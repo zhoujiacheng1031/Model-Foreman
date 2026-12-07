@@ -65,14 +65,11 @@
 .conversation-workspace-shell .ide-editor-tab>button[role=tab]>svg{display:none}
 .conversation-workspace-shell .ide-editor-tab .ide-tab-close{padding:0 6px;border-radius:4px}
 .conversation-workspace-shell .conversation-heading{height:49px;min-height:49px;border-bottom:0}
-.conversation-workspace-shell .ide-output{border-top:1px solid var(--line);background:var(--surface-raised)}
-.conversation-workspace-shell .ide-output>header{height:37px;padding:0 16px}
 .conversation-workspace-shell .app-statusbar{grid-column:1;font-size:11px;min-height:32px;height:32px;background:var(--surface);border-top:1px solid var(--line);padding-inline:12px;gap:12px}
 .conversation-workspace-shell .app-statusbar button{font-size:10px;height:27px;border:0;border-radius:4px;gap:5px}
 .conversation-workspace-shell .statusbar-project-switch>span{max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .conversation-workspace-shell .statusbar-task-state{flex:1;min-width:0;justify-content:flex-end}
 .conversation-workspace-shell .statusbar-task-state>button{max-width:260px;min-width:0;color:var(--soft)}
-.conversation-workspace-shell .statusbar-task-state>button[aria-expanded=true]{color:var(--accent);background:var(--accent-soft)}
 .conversation-workspace-shell .statusbar-task-state>button>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .conversation-workspace-shell .statusbar-tools{margin-left:0}
 .project-switcher{position:fixed;z-index:80;width:338px;max-width:calc(100vw - 20px);max-height:calc(100vh - 24px);overflow:auto;background:var(--surface-raised);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 40px #0002;padding:7px;font-size:12px}

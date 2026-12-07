@@ -1,3 +1,16 @@
+/** Read-only geometry guard: project controls and message input share one surface. */
+export function inspectComposerSurface() {
+  const d=document.querySelector('iframe')?.contentDocument??document
+  const form=d.querySelector('.conversation-composer'),context=d.querySelector('.conversation-composer-context')
+  if(!form||!context)throw Error('Missing conversation composer')
+  const rect=form.getBoundingClientRect(),header=context.getBoundingClientRect(),style=d.defaultView.getComputedStyle(context),failures=[]
+  if(!form.contains(context))failures.push('Project and workflow controls are detached from the composer')
+  if([style.borderTopWidth,style.borderLeftWidth,style.borderRightWidth].some(value=>parseFloat(value)>0)||parseFloat(style.borderTopLeftRadius)>0)failures.push('Context row has a separate frame')
+  if(header.left<rect.left||header.right>rect.right||header.top<rect.top||header.bottom>rect.bottom)failures.push('Context row extends outside the composer')
+  if(form.scrollWidth>form.clientWidth+1||d.documentElement.scrollWidth>d.documentElement.clientWidth+1)failures.push('Composer overflows the viewport')
+  return {form:rect.toJSON(),context:header.toJSON(),failures}
+}
+
 /** UI regression guard for the compact composer and independent project/branch controls. */
 export async function verifyComposerContext(page,{output,viewport}) {
   const fs=await import('node:fs/promises')
@@ -8,7 +21,7 @@ export async function verifyComposerContext(page,{output,viewport}) {
   const capture=async name=>{if(viewport){const shot=await page.cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:false,clip:{x:0,y:0,width:viewport[0],height:viewport[1],scale:1}});await fs.writeFile(`${output}/${name}.png`,Buffer.from(shot.data,'base64'))}else await page.screenshot({path:`${output}/${name}.png`})}
   await page.fill('textarea[aria-label="给主助手发送消息"]','修复登录问题，保留现有接口。')
   const single=await measure()
-  if(single.form.width>761||single.form.height>124||single.input.height>44||single.outline!=='0px'||single.background!=='rgba(0, 0, 0, 0)'||single.overflow||Math.max(...single.controls.map(x=>x.y))-Math.min(...single.controls.map(x=>x.y))>5)throw Error(`Composer is not compact ${JSON.stringify(single)}`)
+  if(single.form.width>761||single.form.height>170||single.input.height>44||single.outline!=='0px'||single.background!=='rgba(0, 0, 0, 0)'||single.overflow||Math.max(...single.controls.map(x=>x.y))-Math.min(...single.controls.map(x=>x.y))>5)throw Error(`Composer is not compact ${JSON.stringify(single)}`)
   await capture(`composer-${viewport?'narrow':'wide'}`)
   if(!viewport){const shot=await page.cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:false,clip:{x:single.form.x-16,y:single.form.y-12,width:single.form.width+32,height:single.form.height+60,scale:1}});await fs.writeFile(`${output}/composer-detail.png`,Buffer.from(shot.data,'base64'))}
   await page.press('textarea[aria-label="给主助手发送消息"]','Shift+Enter')

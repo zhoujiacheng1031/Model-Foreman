@@ -12,7 +12,7 @@ import { ForemanCat } from './foreman-cat'
 import { ActionMenu } from './action-menu'
 import { ProjectSwitcher } from './project-switcher'
 import { RepositoryActivity } from './repository-activity'
-import { EditorTabs, WorkspaceOutput, type EditorTab, type WorkspaceActivity } from './ide-workspace'
+import { EditorTabs, type EditorTab, type WorkspaceActivity } from './ide-workspace'
 import { ProjectWorkspace } from './project-workspace'
 import { taskNextAction, workspaceEntryScope } from './workspace-navigation'
 import type { WorkspaceFileRequest } from '../../shared/workspace-files'
@@ -92,7 +92,6 @@ export function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [showRepository, setShowRepository] = useState(false)
   const [projectAnchor,setProjectAnchor]=useState({left:12,top:70,bottom:98})
-  const [outputOpen,setOutputOpen]=useState(false)
   const [showBranches, setShowBranches] = useState(false)
   const [branchFilter,setBranchFilter]=useState('')
   const openBranches=(name='')=>{setBranchFilter(name);setShowBranches(true)}
@@ -815,7 +814,7 @@ export function App() {
   }
 
   const workspacePath=settings?.workspace??''
-  useEffect(()=>{setScopeRunId('');setOutputOpen(false)},[workspacePath])
+  useEffect(()=>{setScopeRunId('')},[workspacePath])
   useEffect(()=>{if(view==='chat')setActivity('conversations');else if(view==='files')setActivity('explorer');else if(view==='settings')setActivity('settings');else if(view==='workbench'||view==='runs')setActivity('tasks');else if(view==='scm')setActivity('scm');else if(view==='goals'||view==='memory')setActivity(view)},[view])
   const openFile=(input:WorkspaceFileRequest)=>{setScopeRunId(input.runId??'');const id=`${input.runId??'source'}:${input.path}`;setFileDocuments(old=>({...old,[input.workspace]:[...(old[input.workspace]??[]).filter(file=>`${file.runId??'source'}:${file.path}`!==id),input].slice(-12)}));setActiveFiles(old=>({...old,[input.workspace]:id}));setView('files')}
   const activeFile=(fileDocuments[workspacePath]??[]).find(file=>`${file.runId??'source'}:${file.path}`===activeFiles[workspacePath]&&(file.runId??'')===scopeRunId)
@@ -914,7 +913,7 @@ export function App() {
 
       <main className="main-panel">
         {!settings ? <div className="loading" role="status">正在载入项目与草稿…</div> : conversationEnabled ? (
-          <ConversationWorkbench key={settings.workspace} historyRevision={historyRevision} settings={settings} projects={sidebarProjects} repository={repository} projectRuns={runs} selectedRunId={selectedId} workspaceBusy={Boolean(busy)} goals={goals} selectedGoalId={selectedGoal?.goal.id} memories={memories} memoryFilter={memoryFilter} onMemoryFilter={setMemoryFilter} onActivity={activateActivity} activity={activity} scopeRunId={scopeRunId} onScope={setScopeRunId} onOpenFile={openFile} onNavigate={setView} editorBar={view==='workbench'?<EditorTabs tabs={editorTabs.filter(tab=>tab.kind==='task')} active={documents.state.activeId} onSelect={selectEditor} onClose={closeEditor}/>:null} outputPanel={<WorkspaceOutput open={outputOpen} onClose={()=>setOutputOpen(false)} run={selected??undefined} events={events.filter(event=>event.runId===selectedId)}/>} onProject={path=>void perform('choose',async()=>{if(path!==settings.workspace)await activateWorkspace(path);setActivity('conversations');setView('chat')})} onProjectConversation={(path,id)=>void selectProjectConversation(path,id)} onProjects={openProjectMenu} onBranches={openBranches} onBeforeSend={() => persistSettingsForAction()} onSelectWorkflow={selectWorkflowPreset} onConfigureWorkflow={openWorkflowSettings} active={view==='chat'} auxiliaryLabel={pageLabels[view]} onEnterChat={()=>{setActivity('conversations');setView('chat')}} onRequestedHandled={()=>setConversationEntry(null)} requestedId={conversationEntry?.workspace===settings.workspace?conversationEntry.id:undefined} onOpenRun={id => { void openRun(id) }} onOpenGoal={id=>void openGoalFromConversation(id)} onLegacy={newTask}>
+          <ConversationWorkbench key={settings.workspace} historyRevision={historyRevision} settings={settings} projects={sidebarProjects} repository={repository} projectRuns={runs} selectedRunId={selectedId} workspaceBusy={Boolean(busy)} goals={goals} selectedGoalId={selectedGoal?.goal.id} memories={memories} memoryFilter={memoryFilter} onMemoryFilter={setMemoryFilter} onActivity={activateActivity} activity={activity} scopeRunId={scopeRunId} onScope={setScopeRunId} onOpenFile={openFile} onNavigate={setView} editorBar={view==='workbench'?<EditorTabs tabs={editorTabs.filter(tab=>tab.kind==='task')} active={documents.state.activeId} onSelect={selectEditor} onClose={closeEditor}/>:null} onProject={path=>void perform('choose',async()=>{if(path!==settings.workspace)await activateWorkspace(path);setActivity('conversations');setView('chat')})} onProjectConversation={(path,id)=>void selectProjectConversation(path,id)} onProjects={openProjectMenu} onBranches={openBranches} onBeforeSend={() => persistSettingsForAction()} onSelectWorkflow={selectWorkflowPreset} onConfigureWorkflow={openWorkflowSettings} active={view==='chat'} auxiliaryLabel={pageLabels[view]} onEnterChat={()=>{setActivity('conversations');setView('chat')}} onRequestedHandled={()=>setConversationEntry(null)} requestedId={conversationEntry?.workspace===settings.workspace?conversationEntry.id:undefined} onOpenRun={id => { void openRun(id) }} onOpenGoal={id=>void openGoalFromConversation(id)} onLegacy={newTask}>
 
             {workspacePage}
           </ConversationWorkbench>
@@ -923,7 +922,7 @@ export function App() {
       </main>
       <AppStatusBar settings={settings} repository={repository} github={githubDelivery} capabilities={capabilities}
         runningCount={runs.filter(run => run.workspace===settings?.workspace&&['queued', 'planning', 'implementing', 'verifying', 'reviewing'].includes(run.status)).length}
-        selectedRun={selected?.workspace===settings?.workspace?selected:undefined} unresolvedCount={runs.filter(run=>run.workspace===settings?.workspace&&(run.resolution??'open')==='open'&&run.status!=='cancelled').length} outputOpen={outputOpen} onOutput={()=>setOutputOpen(value=>!value)} onBranches={()=>openBranches()} onGitHub={()=>activateActivity('scm')}
+        selectedRun={selected?.workspace===settings?.workspace?selected:undefined} unresolvedCount={runs.filter(run=>run.workspace===settings?.workspace&&(run.resolution??'open')==='open'&&run.status!=='cancelled').length} onOpenRun={id=>void openRun(id)} onBranches={()=>openBranches()} onGitHub={()=>activateActivity('scm')}
         repositoryError={repositoryStatusError} busy={busy} onProject={openProjectMenu} onConnectors={() => openSettings('settings-connectors')}
         onRuns={() => setView('runs')} onRefresh={() => void refreshRepository()} onTerminal={() => void openTerminal()} />
       {settings && showBranches && <BranchPicker key={settings.workspace} initialQuery={branchFilter} workspace={settings.workspace} blockedReason={branchSwitchWorkBlocker(settings.workspace, runs, goals)} onClose={() => setShowBranches(false)} onRepository={next => { setRepository(next); if (next.branch !== repository.branch) { setGitOperationPlan(null); setDeliveryGuide(null); void refreshGitHubDelivery(next.workspace) } }} />}

@@ -35,11 +35,11 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 const storageKey = (workspace: string, id: string) => `foreman:conversation:${encodeURIComponent(workspace)}:${id}`
 function readStored(key: string) { try { return window.localStorage.getItem(key) ?? '' } catch { return '' } }
 
-export function ConversationWorkbench({ settings, onOpenRun, onOpenGoal, onLegacy, requestedId, onRequestedHandled, active=true, auxiliaryLabel='工作区', children, onEnterChat, onSelectWorkflow, onConfigureWorkflow, onBeforeSend, projects, repository, projectRuns, selectedRunId, workspaceBusy, onProject, onProjectConversation, onProjects, onBranches, activity,scopeRunId,onScope,onOpenFile,onNavigate,editorBar,outputPanel,goals,selectedGoalId,memories,memoryFilter,onMemoryFilter,onActivity,sidebarFooter,historyRevision=0 }: {
+export function ConversationWorkbench({ settings, onOpenRun, onOpenGoal, onLegacy, requestedId, onRequestedHandled, active=true, auxiliaryLabel='工作区', children, onEnterChat, onSelectWorkflow, onConfigureWorkflow, onBeforeSend, projects, repository, projectRuns, selectedRunId, workspaceBusy, onProject, onProjectConversation, onProjects, onBranches, activity,scopeRunId,onScope,onOpenFile,onNavigate,editorBar,goals,selectedGoalId,memories,memoryFilter,onMemoryFilter,onActivity,sidebarFooter,historyRevision=0 }: {
   historyRevision?:number
   onActivity?:(activity:WorkspaceActivity)=>void;sidebarFooter?:ReactNode
   goals?:GoalSummary[];selectedGoalId?:string;memories?:MemoryEntry[];memoryFilter?:string;onMemoryFilter?:(status:string)=>void
-  activity?:WorkspaceActivity;scopeRunId?:string;onScope?:(id:string)=>void;onOpenFile?:(input:WorkspaceFileRequest)=>void;onNavigate?:(view:'runs'|'scm'|'goals'|'memory')=>void;editorBar?:ReactNode;outputPanel?:ReactNode
+  activity?:WorkspaceActivity;scopeRunId?:string;onScope?:(id:string)=>void;onOpenFile?:(input:WorkspaceFileRequest)=>void;onNavigate?:(view:'runs'|'scm'|'goals'|'memory')=>void;editorBar?:ReactNode
   projects: WorkspaceProject[]; repository: RepositoryInspection; projectRuns: RunSummary[]; selectedRunId?: string; workspaceBusy?: boolean; onProject: (workspace:string)=>void; onProjectConversation:(workspace:string,id?:string)=>void; onProjects:(anchor?:HTMLElement)=>void; onBranches:(name?:string)=>void
   settings: AppSettings; onOpenRun: (id: string) => void; onOpenGoal: (id:string)=>void; onLegacy: () => void; requestedId?:string; onRequestedHandled?:()=>void; active?:boolean; auxiliaryLabel?:string; children?:ReactNode; onEnterChat?:()=>void; onBeforeSend?: () => Promise<void>; onSelectWorkflow?: (id: string) => Promise<void>; onConfigureWorkflow?: () => void
 }) {
@@ -299,6 +299,7 @@ export function ConversationWorkbench({ settings, onOpenRun, onOpenGoal, onLegac
         </article>)}
         {!!detail?.linkedRunIds?.length&&<section className="conversation-linked-runs" aria-label="接续与目标任务"><h2>接续与目标任务 · 沿用原工作区和日志</h2>{detail.linkedRunIds.map(id=>{const run=detail.runs.find(run=>run.id===id);return run?<ConversationTaskCard key={id} run={run} busy={pending} onCommand={command=>void operate(run,command)} onDelivery={()=>setDeliveryRunId(id)} onOpen={()=>onOpenRun(id)} />:null})}</section>}
       </div>
+      <form className="conversation-composer" onSubmit={event => { event.preventDefault(); void send() }}>
       <div className="conversation-composer-context" aria-label="对话工作区">
         <button type="button" aria-label="选择对话项目" title={workspace} onClick={event=>onProjects(event.currentTarget)}><FolderOpen size={16}/><span>{workspace.split(/[\\/]/).filter(Boolean).at(-1)}</span><ChevronDown size={12}/></button>
         <button type="button" aria-label="查看项目分支" onClick={()=>onBranches()}><GitBranch size={15}/><span>{repository.branch||'未连接 Git'}</span></button>
@@ -308,7 +309,6 @@ export function ConversationWorkbench({ settings, onOpenRun, onOpenGoal, onLegac
             void onSelectWorkflow(id).then(() => { if (workflowMenu.current) workflowMenu.current.open = false }).catch(value => { if (alive.current) setError(message(value)) }).finally(() => { if (alive.current) setPending(false) })
           }} /> : <p>保存常用的客户端与模型分工，后续任务可直接复用。</p>}<button type="button" className="quiet-button" onClick={() => { if (workflowMenu.current) workflowMenu.current.open = false; onConfigureWorkflow() }}><Settings2 size={14} />配置组合</button><small>已启动任务保留原分工，主助手模型单独选择。</small></div></details>}
       </div>
-      <form className="conversation-composer" onSubmit={event => { event.preventDefault(); void send() }}>
         {error && <p className="conversation-error" role="alert">{error}</p>}
         {!!openRuns.length && <label className="conversation-task-target"><span>任务目标</span><select aria-label="本次消息关联的任务" value={targetRunId} disabled={pending || thinking} onChange={event => setTargetRunId(event.target.value)}><option value="">{openRuns.length === 1 ? `${openRuns[0].title} · ${runStatusLabel(openRuns[0])}` : '请选择任务，或先讨论明确目标'}</option>{openRuns.length>1&&openRuns.map(run => <option key={run.id} value={run.id}>{run.title} · {runStatusLabel(run)}</option>)}</select></label>}
         <textarea ref={input} aria-label="给主助手发送消息" placeholder="描述目标、提出问题，或继续讨论…" value={draft} maxLength={16000} onChange={event => updateDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); void send() } }} rows={1} />
@@ -322,7 +322,7 @@ export function ConversationWorkbench({ settings, onOpenRun, onOpenGoal, onLegac
       </div><ConversationContextCard workspace={workspace} repository={repository} detail={detail} active={active} busy={pending||thinking} sourceError={sourceError} onAdd={()=>void addSources()} onRemove={id=>void removeSource(id)} onOpenRun={onOpenRun} onOpenGoal={onOpenGoal} activityRefreshKey={progress} onActivitiesChanged={()=>void refreshDetail()}/></div>
     </section>
     {!active&&<section className="conversation-tool" aria-label={auxiliaryLabel}>{children}</section>}
-    {outputPanel}</div>
+    </div>
     {libraryOpen&&<ConversationLibrary workspace={workspace} projects={projects} revision={conversationRevision} onClose={()=>setLibraryOpen(false)} onManage={manage} onAction={conversationAction}/>}
     {managementTarget&&<ConversationManagementDialog key={managementTarget.conversation.id+managementTarget.action} {...managementTarget} onClose={()=>setManagementTarget(null)} onSubmit={command=>manage(managementTarget.conversation,command)}/>}
     {active&&guideOpen&&<ConversationGuide settings={settings} assistant={selectedModel} busy={pending||thinking||!loaded||(!!selected&&!detail)} onClose={()=>setGuideOpen(false)} onChooseAssistant={()=>setModelOpenRequest(value=>value+1)} onConfigureWorkflow={onConfigureWorkflow}/>}

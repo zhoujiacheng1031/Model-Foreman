@@ -3,8 +3,8 @@ import { createPortal } from 'react-dom'
 import { ChevronDown, MoreHorizontal } from 'lucide-react'
 
 /** Secondary actions behave alike wherever they appear: outside/Escape dismisses. */
-export function ActionMenu({ label, children, className = '', title = '更多', compact = false }: {
-  label: string; children: ReactNode; className?: string; title?: string; compact?: boolean
+export function ActionMenu({ label, children, className = '', contentClassName = '', title = '更多', compact = false }: {
+  label: string; children: ReactNode; className?: string; contentClassName?: string; title?: string; compact?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
@@ -49,7 +49,7 @@ export function ActionMenu({ label, children, className = '', title = '更多', 
   const blur = (event: FocusEvent<HTMLElement>) => {
     if (!root.current?.contains(event.relatedTarget as Node|null)&&!popup.current?.contains(event.relatedTarget as Node|null)) setOpen(false)
   }
-  const content = open && <div ref={popup} id={id} className="action-menu-content floating-action-menu" style={position} role="group" aria-label={label} onBlur={blur} onKeyDown={keyDown} onClick={event => {
+  const content = open && <div ref={popup} id={id} className={`action-menu-content floating-action-menu ${contentClassName}`} style={position} role="group" aria-label={label} onBlur={blur} onKeyDown={keyDown} onClick={event => {
       const button = (event.target as HTMLElement).closest('button')
       if (button && !button.disabled) { setOpen(false); trigger.current?.focus() }
     }}>{children}</div>
