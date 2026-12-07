@@ -1,5 +1,6 @@
 import { WorkspaceFiles, workspaceFileRoot } from './workspace/files'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, shell, safeStorage } from 'electron'
+import { desktopWindowOptions } from './window-options'
 import { spawn } from 'node:child_process'
 import { stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -55,21 +56,8 @@ let connectorMaintenance:ConnectorMaintenanceService | undefined
 let decidingUpdateQuit = false
 
 function createWindow(): void {
-  const supportsWindowTransparency = process.platform === 'darwin' || process.platform === 'win32'
-  const platformMaterial = process.platform === 'darwin'
-    ? { transparent: true, vibrancy: 'under-window' as const, visualEffectState: 'active' as const }
-    : process.platform === 'win32'
-      ? { transparent: true, backgroundMaterial: 'acrylic' as const }
-      : {}
   mainWindow = new BrowserWindow({
-    width: 1480,
-    height: 940,
-    minWidth: 840,
-    minHeight: 620,
-    show: false,
-    titleBarStyle: 'hiddenInset',
-    backgroundColor: supportsWindowTransparency ? '#00000000' : '#171b1c',
-    ...platformMaterial,
+    ...desktopWindowOptions(process.platform),
     webPreferences: {
       preload: join(__dirname, '../preload/index.cjs'),
       sandbox: true,

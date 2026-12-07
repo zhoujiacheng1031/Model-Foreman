@@ -2,12 +2,11 @@
 .conversation-workspace-shell.conversation-mode.command-workspace-shell,
 .conversation-workspace-shell.conversation-mode.command-workspace-shell.sidebar-collapsed { grid-template-columns:56px minmax(0,1fr); }
 .conversation-workspace-shell.conversation-mode.command-workspace-shell .main-panel { grid-column:2; }
-.conversation-workspace-shell .topbar { padding-left:34px; height:32px; min-height:32px; border-bottom:0; background:var(--sidebar-surface); }
 .conversation-workspace-shell .ide-window-title { display:none; }
 .conversation-workspace-shell .conversation-workspace { grid-template-columns:264px minmax(0,1fr); }
 .conversation-workspace-shell.sidebar-collapsed .conversation-workspace { grid-template-columns:minmax(0,1fr); }
 .conversation-workspace-shell .app-statusbar { grid-column:2; height:26px; min-height:26px; background:var(--surface); }
-.workspace-rail { grid-column:1; grid-row:1 / -1; display:flex; flex-direction:column; align-items:center; min-height:0; padding:54px 6px 10px; border-right:1px solid var(--line); background:var(--sidebar-surface); z-index:20; }
+.workspace-rail { grid-column:1; grid-row:2 / -1; display:flex; flex-direction:column; align-items:center; min-height:0; padding:8px 6px 10px; border-right:1px solid var(--line); background:var(--sidebar-surface); z-index:20; }
 .workspace-rail nav { display:flex; flex-direction:column; align-items:center; gap:7px; }
 .workspace-rail :is(nav,.workspace-rail-utilities)>button { position:relative; display:grid; place-items:center; flex:none; width:42px; height:42px; padding:0; border:0; border-radius:12px; background:transparent; color:var(--soft); cursor:pointer; }
 .workspace-rail :is(nav,.workspace-rail-utilities)>button:hover { color:var(--ink); background:var(--surface-hover); }
@@ -85,7 +84,7 @@
   .conversation-workspace-shell .conversation-composer .mp-trigger-role { display:none; }
 }
 @media(max-height:660px) {
-  .workspace-rail { padding-top:40px; }
+  .workspace-rail { padding-top:4px; }
   .workspace-rail nav { gap:2px; }
   .workspace-rail :is(nav,.workspace-rail-utilities)>button { height:36px; width:38px; }
   .workspace-rail-utilities { padding-top:8px; gap:0; }

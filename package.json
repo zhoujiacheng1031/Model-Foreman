@@ -1,6 +1,6 @@
 {
   "name": "model-foreman",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "private": true,
   "description": "Local-first multi-model planning, implementation, and review workbench",
   "author": "Model Foreman",

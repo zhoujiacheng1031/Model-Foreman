@@ -4,6 +4,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { RunDetailTabs } from '../src/renderer/src/run-detail-tabs'
 import { ForemanBrand } from '../src/renderer/src/foreman-brand'
+import { desktopWindowOptions } from '../src/main/window-options'
 
 const app = readFileSync(new URL('../src/renderer/src/App.tsx', import.meta.url), 'utf8')
 const styles = readFileSync(new URL('../src/renderer/src/styles.css', import.meta.url), 'utf8')
@@ -13,11 +14,9 @@ const statusbar = readFileSync(new URL('../src/renderer/src/status-bar.tsx', imp
 
 describe('renderer layout contracts', () => {
   it('uses native window materials and a complete liquid-glass token system', () => {
-    expect(main).toContain("vibrancy: 'under-window'")
-    expect(main).toContain("visualEffectState: 'active'")
-    expect(main).toContain("backgroundMaterial: 'acrylic'")
-    expect(main).toContain("transparent: true, backgroundMaterial: 'acrylic'")
-    expect(main).toContain("backgroundColor: supportsWindowTransparency ? '#00000000'")
+    expect(desktopWindowOptions('darwin')).toMatchObject({vibrancy:'under-window',visualEffectState:'active',transparent:true,backgroundColor:'#00000000',titleBarStyle:'hiddenInset'})
+    expect(desktopWindowOptions('win32')).toMatchObject({backgroundMaterial:'acrylic',transparent:true,backgroundColor:'#00000000',titleBarStyle:'default'})
+    expect(desktopWindowOptions('linux')).toMatchObject({backgroundColor:'#171b1c',titleBarStyle:'default'})
     expect(styles).toContain('--liquid-glass:')
     expect(styles).toContain('--liquid-glass-strong:')
     expect(styles).toContain('/* Liquid Glass application system')

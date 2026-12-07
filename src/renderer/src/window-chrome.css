@@ -1,0 +1,58 @@
+/* A single full-width native titlebar, above every navigation column. */
+:root {
+  --window-toolbar-height:52px;
+  --window-toolbar-inset:24px;
+  --window-leading-inset:20px;
+}
+html[data-window-platform=darwin] { --window-leading-inset:104px; }
+
+.app-shell.task-workspace-shell { grid-template-rows:var(--window-toolbar-height) minmax(0,1fr) 30px; }
+.app-shell.task-workspace-shell>:is(.app-navigation-rail,.command-sidebar,.main-panel) { grid-row:2; }
+.app-shell.task-workspace-shell>.app-statusbar { grid-row:3; }
+.app-shell.task-workspace-shell>.app-navigation-rail .rail-window-controls-space { display:none; }
+.app-shell.task-workspace-shell>.topbar,
+.connector-page>.cp-titlebar,
+.onboarding-shell>.onboarding-titlebar {
+  box-sizing:border-box;
+  height:var(--window-toolbar-height);
+  min-height:var(--window-toolbar-height);
+  flex:0 0 var(--window-toolbar-height);
+  padding:10px var(--window-toolbar-inset) 10px var(--window-leading-inset);
+  gap:12px;
+  border:0;
+  border-radius:0;
+  background:var(--sidebar-surface);
+  box-shadow:none;
+  -webkit-app-region:drag;
+}
+.app-shell.task-workspace-shell>.topbar {
+  grid-column:1 / -1;
+  grid-row:1;
+  position:relative;
+  top:auto;
+  min-width:0;
+  z-index:30;
+}
+.app-shell.task-workspace-shell>.topbar .topbar-actions {
+  min-width:0;
+  margin-left:auto;
+  padding:0;
+  gap:8px;
+  border:0;
+}
+.app-shell.task-workspace-shell>.topbar button,
+.connector-page>.cp-titlebar button {
+  height:32px;
+  min-height:32px;
+  flex-shrink:0;
+  padding:5px 10px;
+  font-size:12px;
+  line-height:20px;
+  white-space:nowrap;
+  -webkit-app-region:no-drag;
+}
+.app-shell.task-workspace-shell>.topbar .sidebar-toggle { width:32px; height:32px; padding:5px; }
+.app-shell.task-workspace-shell:has(.document-workbench)>.topbar .topbar-new-task { display:none; }
+.connector-page>.cp-titlebar>div { overflow:hidden; }
+.connector-page>.cp-titlebar>div>span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.onboarding-shell>.onboarding-titlebar .appearance-control { flex-shrink:0; }

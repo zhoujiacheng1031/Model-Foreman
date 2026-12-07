@@ -9,6 +9,9 @@ import './run-inspector.css'
 import './unified-workspace.css'
 import './workspace-context.css'
 
+// Layout hint only; window actions remain native and are never exposed to page code.
+document.documentElement.dataset.windowPlatform = navigator.platform.startsWith('Mac') ? 'darwin' : 'native'
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode><App /></React.StrictMode>
 )
@@ -23,3 +26,4 @@ import './interaction.css'
 import './task-document.css'
 
 import './desktop-layout.css'
+import './window-chrome.css'
