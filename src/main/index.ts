@@ -1,4 +1,5 @@
-import { WorkspaceFiles, workspaceFileRoot } from './workspace/files'
+import { workspaceFileRoot } from './workspace/files'
+import { RepositoryHistory } from './repository-history'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, shell, safeStorage } from 'electron'
 import { desktopWindowOptions } from './window-options'
 import { spawn } from 'node:child_process'
@@ -154,9 +155,13 @@ function registerIpc(): void {
   })
   ipcMain.handle('agent-environment:inspect', (_event, workspace: string) => agentEnvironment.inspect(workspace))
   ipcMain.handle('repository:inspect', (_event, workspace: string) => repositories.inspect(workspace))
-  const workspaceFiles = new WorkspaceFiles(input => workspaceFileRoot(input, database.getSettings().workspace, id => database.getRun(id)?.run, id => delivery.inspect(id)))
-  ipcMain.handle('workspace:files', (_event, input) => workspaceFiles.list(input))
-  ipcMain.handle('workspace:file', (_event, input) => workspaceFiles.read(input))
+  const fileRoot = (input: import('../shared/workspace-files').WorkspaceFileRequest) => workspaceFileRoot(input, database.getSettings().workspace, id => database.getRun(id)?.run, id => delivery.inspect(id))
+  const repositoryHistory = new RepositoryHistory(fileRoot)
+  ipcMain.handle('repository:history', (_event, input) => repositoryHistory.history(input))
+  ipcMain.handle('repository:commit', (_event, input) => repositoryHistory.commit(input))
+  ipcMain.handle('repository:commit-patch', (_event, input) => repositoryHistory.commitPatch(input))
+  ipcMain.handle('repository:local', (_event, input) => repositoryHistory.local(input))
+  ipcMain.handle('repository:local-patch', (_event, input) => repositoryHistory.localPatch(input))
   ipcMain.handle('repository:changes', (_event, workspace: string) => repositories.inspectChanges(workspace))
   ipcMain.handle('repository:switch-branch', (_event, raw: unknown) => {
     const input = validated(branchSwitchSchema, raw)

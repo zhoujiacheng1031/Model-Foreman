@@ -529,8 +529,11 @@ export interface ForemanBridge extends ConversationBridge, HistoryImportBridge {
   inspectAgentEnvironment(workspace: string): Promise<AgentEnvironment>
   inspectRepository(workspace: string): Promise<RepositoryInspection>
   inspectRepositoryChanges(workspace: string): Promise<WorkspaceInspection>
-  listWorkspaceFiles(input: import('./workspace-files').WorkspaceFileRequest): Promise<import('./workspace-files').WorkspaceDirectory>
-  readWorkspaceFile(input: import('./workspace-files').WorkspaceFileRequest): Promise<import('./workspace-files').WorkspaceFilePreview>
+  getRepositoryHistory(input: import('./repository-history').GitHistoryRequest): Promise<import('./repository-history').GitHistory>
+  getRepositoryCommit(input: import('./repository-history').GitCommitRequest): Promise<import('./repository-history').GitCommitDetails>
+  getRepositoryCommitPatch(input: import('./repository-history').GitCommitPatchRequest): Promise<WorkspaceInspection>
+  getRepositoryLocalChanges(input: import('./repository-history').GitWorkspaceRequest): Promise<import('./repository-history').GitLocalChanges>
+  getRepositoryLocalPatch(input: import('./repository-history').GitLocalPatchRequest): Promise<WorkspaceInspection>
   switchRepositoryBranch(input: BranchSwitchInput): Promise<RepositoryInspection>
   inspectGitHubDelivery(workspace: string): Promise<GitHubDeliveryStatus>
   readGitHubRepairFeedback(workspace: string): Promise<GitHubDeliveryStatus>

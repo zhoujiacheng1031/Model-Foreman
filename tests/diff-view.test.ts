@@ -24,4 +24,17 @@ describe('file diff presentation', () => {
     expect(files[0].path).toBe('a b.ts')
     expect(parsePatch('')).toEqual([])
   })
+
+  it('decodes Git octal UTF-8 paths and quoted metadata-only file names', () => {
+    const unicode = parsePatch(String.raw`diff --git "a/\346\226\207\344\273\266.txt" "b/\346\226\207\344\273\266.txt"
+--- "a/\346\226\207\344\273\266.txt"
++++ "b/\346\226\207\344\273\266.txt"
+@@ -1 +1 @@
+-before
++after`)
+    expect(unicode[0].path).toBe('文件.txt')
+    const binary = parsePatch(String.raw`diff --git "a/tab\tfile.bin" "b/tab\tfile.bin"
+Binary files differ`)
+    expect(binary[0].path).toBe('tab\tfile.bin')
+  })
 })

@@ -7,7 +7,22 @@ export interface FilePatch { path: string; additions: number; deletions: number;
 
 function patchPath(value: string) {
   const path = value.split('\t')[0]
-  try { return (path.startsWith('"') ? JSON.parse(path) as string : path).replace(/^[ab]\//, '') } catch { return path.replace(/^[ab]\//, '') }
+  let decoded = path
+  if (path.startsWith('"')) {
+    try { decoded = JSON.parse(path) as string }
+    catch {
+      // Git quotes UTF-8 bytes with C-style octal escapes, which JSON cannot decode.
+      const bytes: number[] = [], encoder = new TextEncoder()
+      const escapes: Record<string,number> = { a:7, b:8, t:9, n:10, v:11, f:12, r:13, '\\':92, '"':34 }
+      for (const part of path.slice(1,-1).match(/\\[0-7]{1,3}|\\.|[^\\]+/g) ?? []) {
+        if (/^\\[0-7]/.test(part)) bytes.push(parseInt(part.slice(1),8))
+        else if (part.startsWith('\\') && part[1] in escapes) bytes.push(escapes[part[1]])
+        else bytes.push(...encoder.encode(part))
+      }
+      decoded = new TextDecoder().decode(new Uint8Array(bytes))
+    }
+  }
+  return decoded.replace(/^[ab]\//, '')
 }
 
 /** Keep metadata for binary/rename patches and derive line numbers from each hunk. */
@@ -19,7 +34,8 @@ export function parsePatch(diff: string): FilePatch[] {
   if (rows.at(-1) === '') rows.pop()
   for (const row of rows) {
     if (row.startsWith('diff --git ')) {
-      current = { path: row.slice(11).replace(/^.*? b\//, ''), additions: 0, deletions: 0, lines: [] }
+      const header = row.slice(11), destination = header.match(/"b\/(?:\\.|[^"])*"$/)?.[0]
+      current = { path: patchPath(destination ?? header.replace(/^.*? b\//, '')), additions: 0, deletions: 0, lines: [] }
       files.push(current); inHunk = false
       continue
     }
@@ -48,6 +64,7 @@ function CodeText({ text, path }: { text: string; path: string }) {
 
 export function DiffPanel({ inspection, loading }: { inspection: WorkspaceInspection | null; loading: boolean }) {
   const files = inspection?.diff ? parsePatch(inspection.diff) : []
+  if (files.length === 1 && inspection?.files?.length === 1) files[0].path = inspection.files[0].path
   return <section className="diff-panel" aria-label="文件变更" aria-busy={loading}>
     <div className="diff-heading"><span><FileDiff size={18} />{inspection ? `${inspection.filesChanged} 个文件` : '变更快照'}</span>{inspection && <div className="diff-metrics"><i>+{inspection.additions}</i><em>−{inspection.deletions}</em></div>}</div>
     {loading ? <div className="diff-empty"><LoaderCircle className="spin" size={18} />正在读取变更…</div>

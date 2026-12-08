@@ -69,15 +69,15 @@ export async function verifyWorkspacePages(page, { output, width = 1480, height 
   await page.selectOption('.memory-status-filter select', 'candidate'); await page.waitForSelector('.memory-approve-button')
   await page.click('.memory-approve-button'); await page.waitForSelector('dialog.memory-dialog[open]')
   await capture('12-memory-preview'); await page.click('button[aria-label="关闭记忆预览"]')
-  await page.click('button[aria-label="资源管理器"]'); await page.waitForSelector('.ide-tree-row[title="src"]'); await page.click('.ide-tree-row[title="src"]'); await page.click('.ide-tree-row[title="src/main.ts"]'); await page.waitForSelector('.ide-file-editor pre[aria-label="文件内容 src/main.ts"]')
-  await capture('13-file')
-  await page.click('button[aria-label="源代码管理"]'); await page.waitForSelector('.ide-scm-page .diff-panel,.ide-scm-page .diff-empty')
-  await capture('14-changes')
+  await page.click('button[aria-label="变更"]'); await page.waitForSelector('.git-commit-row')
+  await capture('13-changes')
+  await page.click('.git-commit-row:first-child'); await page.waitForSelector('.git-commit-summary')
+  await capture('14-commit-detail')
   await page.click('button[aria-label="主对话"]'); await page.waitForSelector('.conversation-welcome .foreman-cat')
   if ((await read(d => d.querySelector('textarea[aria-label="给主助手发送消息"]').value)) !== `保留对话草稿 ${suffix}`) throw Error('Navigation lost the chat draft')
   await prepare(true)
   for (const [label, selector, name] of [['任务', '.run-history-page', '15-empty-tasks'], ['长期目标', '.goal-page', '16-empty-goals'], ['记忆治理', '.memory-page', '17-empty-memory']]) { await page.click(`button[aria-label="${label}"]`); await page.waitForSelector(`${selector} .memory-empty`); await capture(name) }
-  const report = { status: 'passed', fixture: true, width, height, theme, states, functionalChecks: ['task search and reset', 'task documents and panels', 'independent draft', 'goal stages and form validation', 'memory filtering and preview', 'file tree and changes', 'chat draft preserved', 'empty pages'] }
+  const report = { status: 'passed', fixture: true, width, height, theme, states, functionalChecks: ['task search and reset', 'task documents and panels', 'independent draft', 'goal stages and form validation', 'memory filtering and preview', 'Git graph and commit details', 'chat draft preserved', 'empty pages'] }
   await fs.writeFile(`${output}/workspace-pages-${suffix}.json`, JSON.stringify(report, null, 2))
   return { status: report.status, width, theme, states: states.length }
 }

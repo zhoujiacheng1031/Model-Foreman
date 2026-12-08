@@ -7,8 +7,8 @@ const run:RunSummary={id:'task',workspace:'/project',title:'Fix',objective:'Fix'
 const entry:MemoryEntry={id:'source',workspace:'/project',kind:'lesson',title:'Lesson',content:'Reusable',status:'candidate',sourceRunId:'task',sourceCommit:'abc',sourceFiles:[],confidence:.9,usageCount:0,createdAt:'',updatedAt:''}
 
 describe('project navigation and state ownership',()=>{
-  it('keeps the original six destinations independently reachable',()=>{
-    expect(workspaceNavigation.map(item=>item.label)).toEqual(['主对话','任务','文件','变更','目标','记忆'])
+  it('keeps five destinations with a single Git inspection entry',()=>{
+    expect(workspaceNavigation.map(item=>item.label)).toEqual(['主对话','任务','变更','目标','记忆'])
     expect(primaryActivity('goals')).toBe('goals')
     expect(primaryActivity('scm')).toBe('scm')
     expect(primaryActivity('settings')).toBe('settings')

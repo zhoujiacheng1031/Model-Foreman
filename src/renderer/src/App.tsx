@@ -15,7 +15,6 @@ import { RepositoryActivity } from './repository-activity'
 import { EditorTabs, type EditorTab, type WorkspaceActivity } from './ide-workspace'
 import { ProjectWorkspace } from './project-workspace'
 import { taskNextAction, workspaceEntryScope } from './workspace-navigation'
-import type { WorkspaceFileRequest } from '../../shared/workspace-files'
 import { ParallelSettings } from './parallel-agents'
 import { WorkflowOverview } from './workflow-overview'
 import { WorkflowPresetManager } from './workflow-presets'
@@ -65,7 +64,7 @@ import type { RunRecoveryPlan } from '../../shared/contracts'
 import { settingsGroups, readRecentWorkspaces, type SettingsSection } from './settings-navigation'
 import { Onboarding } from './onboarding'
 
-type View = 'chat' | 'workbench' | 'runs' | 'goals' | 'memory' | 'settings' | 'files' | 'scm'
+type View = 'chat' | 'workbench' | 'runs' | 'goals' | 'memory' | 'settings' | 'scm'
 
 const goalStatusLabel: Record<GoalStatus, string> = { active: '进行中', waiting_approval: '等待批准', paused: '已暂停', blocked: '已阻塞', completed: '已完成', failed: '失败', cancelled: '已取消' }
 const goalTaskStatusLabel: Record<GoalTaskStatus, string> = { pending: '等待依赖', ready: '待执行', running: '执行中', waiting_approval: '等待批准', completed: '已完成', failed: '失败', blocked: '已阻塞', invalidated: '已失效' }
@@ -85,8 +84,6 @@ export function App() {
   const [connectorRuntimeDirty,setConnectorRuntimeDirty]=useState(false)
   const connectorOpener=useRef<HTMLElement|null>(null)
   const [activity,setActivity]=useState<WorkspaceActivity>('conversations')
-  const [fileDocuments,setFileDocuments]=useState<Record<string,WorkspaceFileRequest[]>>({})
-  const [activeFiles,setActiveFiles]=useState<Record<string,string>>({})
   const [scopeRunId,setScopeRunId]=useState('')
   const [sidebarQuery, setSidebarQuery] = useState('')
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(max-width: 900px) and (max-height: 680px)').matches))
@@ -821,23 +818,19 @@ export function App() {
 
   const workspacePath=settings?.workspace??''
   useEffect(()=>{setScopeRunId('')},[workspacePath])
-  useEffect(()=>{if(view==='chat')setActivity('conversations');else if(view==='files')setActivity('explorer');else if(view==='settings')setActivity('settings');else if(view==='workbench'||view==='runs')setActivity('tasks');else if(view==='scm')setActivity('scm');else if(view==='goals'||view==='memory')setActivity(view)},[view])
-  const openFile=(input:WorkspaceFileRequest)=>{setScopeRunId(input.runId??'');const id=`${input.runId??'source'}:${input.path}`;setFileDocuments(old=>({...old,[input.workspace]:[...(old[input.workspace]??[]).filter(file=>`${file.runId??'source'}:${file.path}`!==id),input].slice(-12)}));setActiveFiles(old=>({...old,[input.workspace]:id}));setView('files')}
-  const activeFile=(fileDocuments[workspacePath]??[]).find(file=>`${file.runId??'source'}:${file.path}`===activeFiles[workspacePath]&&(file.runId??'')===scopeRunId)
-  const pageLabels:Record<string,string>={chat:'主对话',runs:'任务总览',goals:'多阶段目标',memory:'项目知识',settings:'设置',files:'文件',scm:'变更',workbench:'任务工作区'}
-  const editorTabs:EditorTab[]=[
-    ...documents.state.tabs.filter(tab=>tab.kind==='run'||hasDraftContent(tab.draft)||tab.id===documents.state.activeId).map(tab=>({id:tab.id,title:tab.kind==='draft'?tab.draft.title.trim()||'任务草稿':runs.find(run=>run.id===tab.runId)?.title||'任务记录',kind:'task' as const,dirty:tab.kind==='draft'&&hasDraftContent(tab.draft)})),
-    ...(fileDocuments[workspacePath]??[]).map(file=>({id:`file:${file.runId??'source'}:${file.path}`,title:file.path.split('/').at(-1)??file.path,kind:'file' as const}))]
-  const selectEditor=(id:string)=>{if(id.startsWith('file:')){const file=(fileDocuments[workspacePath]??[]).find(file=>`file:${file.runId??'source'}:${file.path}`===id);if(file)setScopeRunId(file.runId??'');setActiveFiles(old=>({...old,[workspacePath]:id.slice(5)}));setView('files')}else if(id.startsWith('run:')||id.startsWith('draft:')){changeDocument({type:'select',id});setView('workbench')}}
-  const closeEditor=(id:string)=>{const wasActive=(view==='workbench'?documents.state.activeId:view==='files'?`file:${activeFiles[workspacePath]}`:view)===id;if(id.startsWith('run:')||id.startsWith('draft:'))changeDocument({type:'close',id});else if(id.startsWith('file:'))setFileDocuments(old=>({...old,[workspacePath]:(old[workspacePath]??[]).filter(file=>`file:${file.runId??'source'}:${file.path}`!==id)}));if(wasActive&&!id.startsWith('file:'))setView('runs')}
-  const activateActivity=(next:WorkspaceActivity)=>{if(next==='explorer'||next==='scm')setScopeRunId(workspaceEntryScope(scopeRunId,view==='workbench',selected,workspacePath));setActivity(next);if(!conversationEnabled)setSidebarCollapsed(false);if(next==='conversations')setView('chat');else if(next==='tasks')setView('runs');else setView(next==='explorer'?'files':next)}
+  useEffect(()=>{if(view==='chat')setActivity('conversations');else if(view==='settings')setActivity('settings');else if(view==='workbench'||view==='runs')setActivity('tasks');else if(view==='scm')setActivity('scm');else if(view==='goals'||view==='memory')setActivity(view)},[view])
+  const pageLabels:Record<string,string>={chat:'主对话',runs:'任务总览',goals:'多阶段目标',memory:'项目知识',settings:'设置',scm:'变更',workbench:'任务工作区'}
+  const editorTabs:EditorTab[]=documents.state.tabs.filter(tab=>tab.kind==='run'||hasDraftContent(tab.draft)||tab.id===documents.state.activeId).map(tab=>({id:tab.id,title:tab.kind==='draft'?tab.draft.title.trim()||'任务草稿':runs.find(run=>run.id===tab.runId)?.title||'任务记录',kind:'task' as const,dirty:tab.kind==='draft'&&hasDraftContent(tab.draft)}))
+  const selectEditor=(id:string)=>{changeDocument({type:'select',id});setView('workbench')}
+  const closeEditor=(id:string)=>{const wasActive=view==='workbench'&&documents.state.activeId===id;changeDocument({type:'close',id});if(wasActive)setView('runs')}
+  const activateActivity=(next:WorkspaceActivity)=>{if(next==='scm')setScopeRunId(workspaceEntryScope(scopeRunId,view==='workbench',selected,workspacePath));setActivity(next);if(!conversationEnabled)setSidebarCollapsed(false);if(next==='conversations')setView('chat');else if(next==='tasks')setView('runs');else setView(next)}
   if (settings && onboardingOpen) return <Onboarding settings={settings} capabilities={capabilities} environment={agentEnvironment} scanning={environmentScanning} scanError={environmentError} onRefresh={() => refreshAgentEnvironment()} theme={theme} onTheme={changeTheme} themeSaved={themeSaved} onFinish={async (next, advanced) => {
     await persistSettingsForAction(next)
     setOnboardingOpen(false)
     if (advanced) openSettings('settings-connectors', 'custom')
     else { setConnectorsOpen(false);setActivity('conversations'); setView(conversationEnabled ? 'chat' : 'workbench') }
   }}/>
-  const workspacePage = (view === 'files' || view === 'scm') && settings ? <ProjectWorkspace workspace={settings.workspace} branch={repository.branch??''} runs={runs} scopeRunId={scopeRunId} onScope={setScopeRunId} mode={view==='files'?'files':'changes'} onOpenTask={id=>void openRun(id)} activeFile={activeFile} onOpenFile={openFile} tabs={editorTabs} onSelectTab={selectEditor} onCloseTab={closeEditor} repositoryActivity={<RepositoryActivity repository={repository} delivery={githubDelivery} busy={Boolean(busy)} onRefresh={()=>void refreshRepository()} onOpenRemote={url=>void openRepositoryRemote(url)} onRepair={()=>void prepareGitHubRepair()} onOpenRun={id=>void openRun(id)}/>} /> : view === 'workbench' ? (
+  const workspacePage = view === 'scm' && settings ? <ProjectWorkspace workspace={settings.workspace} branch={repository.branch??''} runs={runs} scopeRunId={scopeRunId} onScope={setScopeRunId} onOpenTask={id=>void openRun(id)} repositoryActivity={<RepositoryActivity repository={repository} delivery={githubDelivery} busy={Boolean(busy)} onRefresh={()=>void refreshRepository()} onOpenRemote={url=>void openRepositoryRemote(url)} onRepair={()=>void prepareGitHubRepair()} onOpenRun={id=>void openRun(id)}/>} /> : view === 'workbench' ? (
           <Workbench
             settings={settings} selected={selected} running={Boolean(running)} events={events.filter((event) => event.runId === selectedId)}
             active={workbenchTab} documents={documents.state} runs={runs} onDocument={changeDocument} onNewTask={newTask} onOpenProjects={openProjectMenu}
@@ -906,10 +899,9 @@ export function App() {
       {!conversationEnabled&&<aside className="app-navigation-rail" aria-label="应用导航">
         <div className="rail-window-controls-space" aria-hidden="true" />
         <nav className="primary-nav rail-nav" aria-label="活动栏">
-          {conversationEnabled&&<button title="资源管理器" aria-label="资源管理器" className={activity==='explorer'?'active':''} onClick={()=>activateActivity('explorer')}><FolderOpen size={22}/></button>}
           <button title="主对话" aria-label="主对话" className={conversationEnabled?activity==='conversations'?'active':'':view==='workbench'?'active':''} onClick={()=>conversationEnabled?activateActivity('conversations'):setView('workbench')}><ForemanCat size={22}/></button>
           <button title="任务" aria-label="任务" className={activity==='tasks'?'active':''} onClick={()=>activateActivity('tasks')}><LayoutDashboard size={22}/></button>
-          {conversationEnabled&&<button title="源代码管理" aria-label="源代码管理" className={activity==='scm'?'active':''} onClick={()=>activateActivity('scm')}><GitBranch size={22}/></button>}
+          {conversationEnabled&&<button title="变更" aria-label="变更" className={activity==='scm'?'active':''} onClick={()=>activateActivity('scm')}><GitBranch size={22}/></button>}
           <button title="长期目标" aria-label="长期目标" className={activity==='goals'?'active':''} onClick={()=>activateActivity('goals')}><Target size={22}/></button>
           <button title="记忆治理" aria-label="记忆治理" className={activity==='memory'?'active':''} onClick={()=>activateActivity('memory')}><Brain size={22}/></button>
         </nav>
@@ -919,7 +911,7 @@ export function App() {
 
       <main className="main-panel">
         {!settings ? <div className="loading" role="status">正在载入项目与草稿…</div> : conversationEnabled ? (
-          <ConversationWorkbench key={settings.workspace} historyRevision={historyRevision} settings={settings} capabilities={capabilities} projects={sidebarProjects} repository={repository} projectRuns={runs} selectedRunId={selectedId} workspaceBusy={Boolean(busy)} goals={goals} selectedGoalId={selectedGoal?.goal.id} memories={memories} memoryFilter={memoryFilter} onMemoryFilter={setMemoryFilter} onActivity={activateActivity} activity={activity} scopeRunId={scopeRunId} onScope={setScopeRunId} onOpenFile={openFile} onNavigate={setView} editorBar={view==='workbench'?<EditorTabs tabs={editorTabs.filter(tab=>tab.kind==='task')} active={documents.state.activeId} onSelect={selectEditor} onClose={closeEditor}/>:null} onProject={path=>void perform('choose',async()=>{if(path!==settings.workspace)await activateWorkspace(path);setActivity('conversations');setView('chat')})} onProjectConversation={(path,id)=>void selectProjectConversation(path,id)} onProjects={openProjectMenu} onBranches={openBranches} onBeforeSend={() => persistSettingsForAction()} onSelectWorkflow={selectWorkflowPreset} onConfigureWorkflow={openWorkflowSettings} active={view==='chat'} auxiliaryLabel={pageLabels[view]} onEnterChat={()=>{setActivity('conversations');setView('chat')}} onRequestedHandled={()=>setConversationEntry(null)} requestedId={conversationEntry?.workspace===settings.workspace?conversationEntry.id:undefined} onOpenRun={id => { void openRun(id) }} onOpenGoal={id=>void openGoalFromConversation(id)} onLegacy={newTask}>
+          <ConversationWorkbench key={settings.workspace} historyRevision={historyRevision} settings={settings} capabilities={capabilities} projects={sidebarProjects} repository={repository} projectRuns={runs} selectedRunId={selectedId} workspaceBusy={Boolean(busy)} goals={goals} selectedGoalId={selectedGoal?.goal.id} memories={memories} memoryFilter={memoryFilter} onMemoryFilter={setMemoryFilter} onActivity={activateActivity} activity={activity} scopeRunId={scopeRunId} onScope={setScopeRunId} onNavigate={setView} editorBar={view==='workbench'?<EditorTabs tabs={editorTabs.filter(tab=>tab.kind==='task')} active={documents.state.activeId} onSelect={selectEditor} onClose={closeEditor}/>:null} onProject={path=>void perform('choose',async()=>{if(path!==settings.workspace)await activateWorkspace(path);setActivity('conversations');setView('chat')})} onProjectConversation={(path,id)=>void selectProjectConversation(path,id)} onProjects={openProjectMenu} onBranches={openBranches} onBeforeSend={() => persistSettingsForAction()} onSelectWorkflow={selectWorkflowPreset} onConfigureWorkflow={openWorkflowSettings} active={view==='chat'} auxiliaryLabel={pageLabels[view]} onEnterChat={()=>{setActivity('conversations');setView('chat')}} onRequestedHandled={()=>setConversationEntry(null)} requestedId={conversationEntry?.workspace===settings.workspace?conversationEntry.id:undefined} onOpenRun={id => { void openRun(id) }} onOpenGoal={id=>void openGoalFromConversation(id)} onLegacy={newTask}>
 
             {workspacePage}
           </ConversationWorkbench>
