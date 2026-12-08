@@ -17,7 +17,7 @@ $acceptanceProfile = Join-Path $root 'profile'
 foreach ($path in @($root, $workspace, $acceptanceProfile)) { [IO.Directory]::CreateDirectory($path) | Out-Null }
 $script:ownedProcess = $null
 $stage = 'install'
-$results = [ordered]@{status = 'running'; version = $version; sourceCommit = $payload.sourceCommit; acceptanceScriptCommit = $env:GITHUB_SHA; installerSha256 = $payload.artifact.sha256; platform = 'windows'; architecture = 'x64'; remoteWrites = 0; modelPrompts = 0}
+$results = [ordered]@{status = 'running'; version = $version; sourceCommit = $payload.sourceCommit; acceptanceScriptCommit = $env:GITHUB_SHA; installerSha256 = $payload.artifact.sha256; platform = 'windows'; architecture = 'x64'; remoteWrites = 0; modelPrompts = 0; normalExitCodes = @()}
 
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
 Add-Type @'
