@@ -91,10 +91,15 @@ export class RunRecovery {
 
   private async workspace(run: RunSummary, path: string, branch: string, base: string): Promise<RecoveryWorkspaceEvidence> {
     if (!branch?.startsWith('foreman/') || !base) throw new Error('工作区缺少受管理分支或基准提交')
-    const [sourceCommon, workCommon, sourcePath, workPath] = await Promise.all([
+    // A missing worktree must not return while sibling Git queries still own directory handles.
+    const reads = await Promise.allSettled([
       git(run.workspace, ['rev-parse', '--path-format=absolute', '--git-common-dir']),
       git(path, ['rev-parse', '--path-format=absolute', '--git-common-dir']), realpath(run.workspace), realpath(path)
     ])
+    const [sourceCommon, workCommon, sourcePath, workPath] = reads.map(result => {
+      if (result.status === 'rejected') throw result.reason
+      return result.value
+    })
     if (await realpath(sourceCommon.trim()) !== await realpath(workCommon.trim()) || sourcePath === workPath) throw new Error('工作区不属于原项目的隔离 worktree')
     const registered = (await git(run.workspace, ['worktree', 'list', '--porcelain', '-z'])).split('\0')
     const registeredPaths = await Promise.all(registered.filter((entry) => entry.startsWith('worktree ')).map((entry) => realpath(entry.slice(9)).catch(() => '')))
