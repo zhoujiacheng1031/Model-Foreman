@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { access, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { VerificationCommandPlan, VerificationSettings } from '../../shared/contracts'
 
@@ -22,8 +22,13 @@ export async function resolveVerificationCommands(workspace: string, settings: V
       return supported
     })
     try {
-      const pkg = JSON.parse(await readFile(join(workspace, 'package.json'), 'utf8')) as { scripts?: Record<string, string> }
-      candidates.push(...['lint', 'typecheck', 'test', 'build'].filter(name => pkg.scripts?.[name]).map(name => `npm run ${name}`))
+      const pkg = JSON.parse(await readFile(join(workspace, 'package.json'), 'utf8')) as { scripts?: Record<string, string>; packageManager?: string }
+      const declared = typeof pkg.packageManager === 'string' ? pkg.packageManager.match(/^(npm|pnpm|yarn|bun)@/)?.[1] : undefined
+      let manager = declared ?? 'npm'
+      if (!declared) for (const [name, files] of [['pnpm', ['pnpm-lock.yaml']], ['yarn', ['yarn.lock']], ['bun', ['bun.lock', 'bun.lockb']]] as const) {
+        if ((await Promise.all(files.map(file => access(join(workspace, file)).then(() => true, () => false)))).some(Boolean)) { manager = name; break }
+      }
+      candidates.push(...['lint', 'typecheck', 'test', 'build'].filter(name => pkg.scripts?.[name]).map(name => `${manager} run ${name}`))
     } catch { /* Repositories without package.json can still use supported contract commands. */ }
   }
   const all = unique(candidates)

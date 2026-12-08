@@ -216,6 +216,13 @@
 .onboarding-maintenance { margin-top:16px; border-top:1px solid var(--line); padding:14px 0 0; color:var(--soft); font-size:13px; }
 .onboarding-maintenance>summary { cursor:pointer; }
 .app-settings-page .settings-page-heading p,.app-settings-page .settings-content-heading p { font-size:14px; }
+.app-settings-page .settings-page-heading { margin-bottom:16px; }
+.app-settings-page .settings-group-nav { margin-bottom:16px; }
+.app-settings-page .settings-content-heading { margin-bottom:8px; }
+.app-settings-page .workflow-editor-nav { margin-bottom:10px; }
+.app-settings-page .workflow-editor-caption { margin-bottom:8px; }
+.app-settings-page .workflow-editor .role-title-line { flex-direction:row; align-items:center; flex-wrap:wrap; }
+.app-settings-page .workflow-editor .role-card-head { padding-bottom:10px; }
 .app-settings-page .settings-group-nav button { font-size:14px; min-height:38px; }
 .app-settings-page .settings-content :is(input:not([type=checkbox]):not([type=range]),select,textarea) { font-size:14px; }
 .app-settings-page .settings-content .toggle-row>span b { font-size:14px; }

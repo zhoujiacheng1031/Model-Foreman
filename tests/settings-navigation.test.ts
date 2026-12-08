@@ -57,7 +57,7 @@ describe('settings navigation', () => {
 describe('document tabs', () => {
   const tabs: EditorTab[] = [
     { id: 'draft:one', title: '登录修复', kind: 'task', dirty: true },
-    { id: 'file:source:README.md', title: 'README.md', kind: 'file' }
+    { id: 'run:two', title: '认证升级', kind: 'task' }
   ]
   const actions = { onSelect: () => {}, onClose: () => {} }
 
@@ -74,7 +74,7 @@ describe('document tabs', () => {
     expect(html.match(/role="tab"/g)).toHaveLength(2)
     expect(html.match(/aria-selected="true"/g)).toHaveLength(1)
     expect(html).toContain('aria-label="关闭 登录修复"')
-    expect(html).toContain('aria-label="关闭 README.md"')
+    expect(html).toContain('aria-label="关闭 认证升级"')
     expect(html).not.toContain('主对话')
   })
 })

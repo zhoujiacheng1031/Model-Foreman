@@ -1,9 +1,10 @@
+import { rmSync } from './helpers/database'
 import { DatabaseSync } from 'node:sqlite'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, describe, expect, it } from 'vitest'
-import { ForemanDatabase, defaultSettings } from '../src/main/storage/database'
+import { ForemanDatabase, defaultSettings } from './helpers/database'
 
 describe('ForemanDatabase migration', () => {
   const directories: string[] = []

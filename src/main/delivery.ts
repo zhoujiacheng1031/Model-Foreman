@@ -147,11 +147,12 @@ export class DeliveryService {
   }
 
   private async finalizeMerged(runId: string, inspection: WorkspaceInspection, commit: string, cleanupWarning?: string): Promise<RunSummary> {
-    this.database.updateRun(runId, { resolution: 'merged', deliveryEvidence: { commit, changedFiles: changedFiles(inspection.diff), stat: inspection.stat } })
+    const files = changedFiles(inspection)
+    this.database.updateRun(runId, { resolution: 'merged', deliveryEvidence: { commit, changedFiles: files, stat: inspection.stat } })
     this.emit(runId, 'result', `已 fast-forward 合并到源仓库，提交 ${commit.slice(0, 10)}`)
     const merged = this.run(runId)
     try {
-      const candidates = await this.memory.captureVerifiedOutcome(merged, { commit, changedFiles: changedFiles(inspection.diff) }, this.database.getSettings())
+      const candidates = await this.memory.captureVerifiedOutcome(merged, { commit, changedFiles: files }, this.database.getSettings())
       if (candidates.length) this.emit(runId, 'status', `已生成 ${candidates.length} 条长期记忆候选，等待治理确认`)
     } catch (error) {
       this.emit(runId, 'stderr', `任务已合并，但记忆候选生成失败：${error instanceof Error ? error.message : String(error)}`)
@@ -171,6 +172,8 @@ function deliveryActionMessage(action: DeliveryGuideAction): string {
   return ({ protect_source: '已临时保护源项目原有改动', commit_task: '已创建独立的任务提交', merge_branch: '已快进合并任务分支', restore_source: '已恢复源项目原有改动', cleanup: '已完成交付清理' })[action]
 }
 
-function changedFiles(diff: string): string[] {
-  return [...new Set([...diff.matchAll(/^(?:--- a\/|\+\+\+ b\/)(.+)$/gm)].map((match) => match[1]))]
+function changedFiles(inspection: WorkspaceInspection): string[] {
+  if (inspection.files) return [...new Set(inspection.files.flatMap(file => file.oldPath ? [file.oldPath, file.path] : [file.path]))]
+  // Compatibility for older workspace adapters; the Git manager always supplies an untruncated inventory.
+  return [...new Set([...inspection.diff.matchAll(/^(?:--- a\/|\+\+\+ b\/)(.+)$/gm)].map((match) => match[1]))]
 }

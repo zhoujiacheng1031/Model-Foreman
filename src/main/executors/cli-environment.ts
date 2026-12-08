@@ -1,14 +1,14 @@
 import { readdirSync } from 'node:fs'
-import { delimiter, dirname, isAbsolute, join, win32 } from 'node:path'
+import { posix, win32 } from 'node:path'
 import { connectorEnvironment } from './connector-context'
 
 /** Builds a deterministic GUI-safe PATH without invoking the user's shell. */
 export function buildCliEnvironment(env: NodeJS.ProcessEnv = process.env, executables: string[] = []): NodeJS.ProcessEnv {
   env={...env,...connectorEnvironment()}
   const windows = isWindowsEnvironment(env)
-  const pathApi = windows ? win32 : { dirname, isAbsolute }
+  const pathApi = windows ? win32 : posix
   const preferred = executables.map((path) => pathApi.dirname(path)).filter((path) => pathApi.isAbsolute(path))
-  return { ...env, PATH: unique([...preferred, ...cliSearchDirectories(env)]).join(windows ? ';' : delimiter) }
+  return { ...env, PATH: unique([...preferred, ...cliSearchDirectories(env)]).join(windows ? ';' : ':') }
 }
 
 /** Makes non-executor child processes (git, gh and verification commands) use the same PATH. */
@@ -18,9 +18,9 @@ export function configureCliEnvironment(env: NodeJS.ProcessEnv = process.env): v
 
 export function cliSearchDirectories(env: NodeJS.ProcessEnv = process.env): string[] {
   const windows = isWindowsEnvironment(env)
-  const pathJoin = windows ? win32.join : join
+  const pathJoin = windows ? win32.join : posix.join
   const home = env.HOME || env.USERPROFILE || ''
-  const configured = (env.PATH ?? '').split(windows ? ';' : delimiter).filter(Boolean)
+  const configured = (env.PATH ?? '').split(windows ? ';' : ':').filter(Boolean)
   const explicit = [env.NVM_BIN, env.PNPM_HOME, env.VOLTA_HOME && pathJoin(env.VOLTA_HOME, 'bin'), env.FNM_MULTISHELL_PATH && pathJoin(env.FNM_MULTISHELL_PATH, 'bin')]
   const common = windows ? [
     env.APPDATA && pathJoin(env.APPDATA, 'npm'),
@@ -55,7 +55,7 @@ export function isWindowsEnvironment(env: NodeJS.ProcessEnv = process.env): bool
   return env.OS === 'Windows_NT' || Boolean(env.PATHEXT) || /^[A-Za-z]:[\\/]/.test(env.USERPROFILE ?? '')
 }
 
-function versionBins(root: string, suffix: string, pathJoin: (...paths: string[]) => string = join): string[] {
+function versionBins(root: string, suffix: string, pathJoin: (...paths: string[]) => string = posix.join): string[] {
   try {
     return readdirSync(root, { withFileTypes:true })
       .filter((entry) => entry.isDirectory() || entry.isSymbolicLink())

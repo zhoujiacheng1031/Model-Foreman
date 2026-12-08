@@ -3,7 +3,7 @@ import { ProcessExecutor } from '../src/main/executors/process-executor'
 import type { ExecuteRequest } from '../src/main/executors/types'
 
 class UsageExecutor extends ProcessExecutor {
-  execute(request: ExecuteRequest) { return this.runProcess('/bin/sh',['-c',`printf '%s\\n' '{"usage":{"input_tokens":120,"cache_read_input_tokens":30,"output_tokens":45},"total_cost_usd":0.12}'`],request) }
+  execute(request: ExecuteRequest) { return this.runProcess(process.execPath,['-e',`console.log(JSON.stringify({usage:{input_tokens:120,cache_read_input_tokens:30,output_tokens:45},total_cost_usd:0.12}))`],request) }
   protected extractOutput() { return 'ok' }
 }
 

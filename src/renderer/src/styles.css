@@ -359,13 +359,6 @@ h1,h2,p { margin: 0; }h1 { font-size: clamp(34px,3.3vw,52px); line-height: .99; 
 .delivery-inspector .delivery-guide-steps article > button,.delivery-inspector .delivery-step-state { grid-column:2; justify-self:start; }
 .delivery-inspector .delivery-step-copy b { font-size:var(--font-body); }
 .delivery-inspector .delivery-step-copy small { font-size:var(--font-sm); line-height:1.45; }
-.repository-rail-summary { margin-top:5px; padding:12px 14px; display:flex; align-items:center; justify-content:space-between; gap:10px; border-top:1px solid var(--line); background:var(--surface-raised); }
-.repository-rail-summary > span { min-width:0; display:flex; align-items:center; gap:8px; color:var(--accent); }
-.repository-rail-summary > span > span { min-width:0; }
-.repository-rail-summary b,.repository-rail-summary small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.repository-rail-summary b { color:var(--ink); font-size:var(--font-md); }
-.repository-rail-summary small { margin-top:3px; color:var(--muted); font-size:var(--font-xs); }
-.repository-rail-summary button { width:29px; height:29px; display:grid; place-items:center; flex:none; border:1px solid var(--line); border-radius:9px; color:var(--muted); background:var(--surface); }
 
 @media (max-width: 1180px) {
   .app-shell { grid-template-columns:236px minmax(0,1fr); }
@@ -1431,7 +1424,6 @@ input::placeholder,textarea::placeholder { color:var(--ink); }
 .document-workbench .run-card .card-heading h2 { margin-top:8px; font-size:var(--font-3xl); line-height:1.35; }
 .document-workbench .run-card .eyebrow { font-size:var(--font-md); letter-spacing:0; color:var(--muted); }
 .document-workbench .run-actions { margin-left:auto; flex-wrap:wrap; justify-content:flex-end; }.document-workbench .run-actions .branch-badge { display:inline-flex; align-items:center; max-width:240px; padding:6px 9px; border:1px solid var(--branch-border); border-radius:7px; background:var(--branch-background); color:var(--accent-ink); }
-.repository-rail-summary .repository-branch-name { width:fit-content; max-width:100%; padding:4px 8px; border:1px solid var(--branch-border); border-radius:6px; background:var(--branch-background); color:var(--accent-ink); white-space:normal; overflow-wrap:anywhere; }
 .document-workbench .status-badge { border:0; border-radius:6px; box-shadow:none; background:var(--accent-soft); }
 .document-workbench .status-badge.completed { background:var(--success-soft); color:var(--success); }
 .task-progress { display:flex; list-style:none; padding:0; margin:0 0 16px; gap:0; }
@@ -1848,6 +1840,17 @@ button > svg { flex-shrink:0; }
 .workflow-editor .role-card .role-card-head { padding-bottom:14px; }
 .settings-content .workflow-editor .parallel-agents-settings { margin:0; padding:0; border-top:0; }
 .workflow-editor-note { margin:12px 0 0; color:var(--muted); font-size:var(--font-sm); line-height:1.7; }
+.workflow-secondary { margin-top:16px; border-top:1px solid var(--line); padding-top:14px; }
+.workflow-secondary>summary { cursor:pointer; color:var(--muted); font-size:var(--font-md); padding:5px 0; }
+.workflow-secondary .workflow-presets { margin-top:14px; }
+.review-model-confidence { margin:12px 0; font-size:var(--font-sm); color:var(--muted); }
+.review-model-confidence>summary { cursor:pointer; }
+.settings-content .workflow-editor .executor-picker-options { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); padding:4px; gap:4px; }
+.settings-content .workflow-editor .executor-option-name { white-space:nowrap; overflow-wrap:normal; }
+.settings-content .workflow-editor .executor-option-surface { min-height:38px; padding:7px 12px 7px 7px; flex-direction:row; gap:7px; }
+.settings-content .workflow-editor .executor-option-icon,.settings-content .workflow-editor .executor-option-icon .executor-logo { width:18px; height:18px; min-width:18px; }
+.settings-content .workflow-editor .executor-option-icon .executor-logo img { width:18px; height:18px; }
+.settings-content .workflow-editor .executor-option-check { width:10px; height:10px; top:2px; right:2px; }
 @media (max-width:1100px) {
   .settings-layout { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
   .settings-group-nav { flex-direction:row; overflow:auto; padding:10px; border-right:0; border-bottom:1px solid var(--line); }

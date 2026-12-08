@@ -27,3 +27,5 @@ import './task-document.css'
 
 import './desktop-layout.css'
 import './window-chrome.css'
+
+import './repository-graph.css'

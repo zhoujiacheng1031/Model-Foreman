@@ -29,3 +29,6 @@
 .app-settings-page .connector-center .icon-button>svg{flex:none;max-width:100%}
 
 .app-settings-page .connector-center .cc-favorite.active{color:var(--warning)}
+.cc-runtime-details>summary { display:flex; flex-wrap:wrap; gap:8px; }
+.cc-runtime-details>summary>small { color:var(--soft); font-size:12px; font-weight:400; }
+.cc-models:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }

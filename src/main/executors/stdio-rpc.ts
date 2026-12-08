@@ -22,7 +22,7 @@ export class StdioRpc {
   onRequest?: (method: string, params: any) => unknown | Promise<unknown>
   constructor(command: string, args: string[], cwd: string, private readonly jsonrpc = true) {
     const env = buildCliEnvironment(process.env, [command]), invocation = commandInvocation(command, connectorProtocolArguments(args), env)
-    this.child = spawn(invocation.command, invocation.args, { cwd, env, detached: process.platform !== 'win32', windowsHide: true, stdio: ['pipe','pipe','pipe'] })
+    this.child = spawn(invocation.command, invocation.args, { cwd, env, windowsVerbatimArguments: invocation.windowsVerbatimArguments, detached: process.platform !== 'win32', windowsHide: true, stdio: ['pipe','pipe','pipe'] })
     const decoder = new StringDecoder('utf8')
     this.child.stdout.on('data', (chunk: Buffer) => {
       this.buffer += decoder.write(chunk)
@@ -74,7 +74,7 @@ export class StdioRpc {
       else pending.reject(new Error('客户端协议响应缺少结果'))
     }
   }
-  close(error = new Error('客户端连接已关闭')) { this.finish(error);terminateProcessTree(this.child) }
+  close(error = new Error('客户端连接已关闭')) { this.finish(error);return terminateProcessTree(this.child) }
   private finish(error: Error) {
     if (this.ended) return
     this.ended = error

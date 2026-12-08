@@ -24,7 +24,7 @@ export function WorkflowPresetManager({ settings, onChange, notice }: { settings
     } catch (value) { setError(value instanceof Error ? value.message : String(value)); setFeedback('') }
   }
   return <section className="workflow-presets" aria-label="协作组合管理">
-    <header><div><h3>协作组合</h3><p>按任务保存不同的规划、执行、审核和并行成员配置，每个角色都可选择不同的客户端与模型。</p></div><span className="auto-save-status" role="status">{notice || (modified ? '当前组合有修改' : preset ? '已载入组合' : '当前为自定义组合')}</span></header>
+    <header><div><h3>分工模板</h3><p>当前分工修改后自动保存。这里可将分工另存为命名模板，供以后切换复用。</p></div><span className="auto-save-status" role="status">{notice || (modified ? '当前组合有修改' : preset ? '已载入组合' : '当前为自定义组合')}</span></header>
     <div className="workflow-preset-controls">
       <label><span>切换已保存组合</span><WorkflowPresetPicker settings={settings} onSelect={id => { onChange(applyWorkflowPreset(settings, id)); setError(''); setFeedback('') }} /></label>
       <label><span>组合名称</span><input aria-label="组合名称" maxLength={80} placeholder="为这套分工命名" value={name} onChange={event => { setName(event.target.value); setFeedback('') }} /></label>

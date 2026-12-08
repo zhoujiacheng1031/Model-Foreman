@@ -1,5 +1,5 @@
 import { accessSync, constants } from 'node:fs'
-import { join, win32 } from 'node:path'
+import { posix, win32 } from 'node:path'
 import { cliSearchDirectories, isWindowsEnvironment } from './cli-environment'
 import { connectorExecutable } from './connector-context'
 
@@ -10,7 +10,7 @@ export function resolveExecutable(command: string, env: NodeJS.ProcessEnv = proc
   if(configured)return configured
   const searchEntries = cliSearchDirectories(env)
   const windows = isWindowsEnvironment(env)
-  const pathJoin = windows ? win32.join : join
+  const pathJoin = windows ? win32.join : posix.join
   const names = executableNames(command, env, windows)
   for (const candidate of [...new Set(searchEntries.flatMap((entry) => names.map((name) => pathJoin(entry, name))))]) {
     if (check(candidate)) return candidate

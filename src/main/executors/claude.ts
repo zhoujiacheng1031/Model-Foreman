@@ -17,10 +17,10 @@ export class ClaudeExecutor extends ProcessExecutor implements AgentExecutor {
     const env = buildCliEnvironment(process.env, [executable])
     try {
       const version = commandInvocation(executable, ['--version'], env)
-      const { stdout } = await execFileAsync(version.command, version.args, { env, timeout: 4000 })
+      const { stdout } = await execFileAsync(version.command, version.args, { env, windowsVerbatimArguments: version.windowsVerbatimArguments, timeout: 4000 })
       try {
         const auth = commandInvocation(executable, ['auth', 'status', '--json'], env)
-        const status = await execFileAsync(auth.command, auth.args, { env, timeout: 4000 })
+        const status = await execFileAsync(auth.command, auth.args, { env, windowsVerbatimArguments: auth.windowsVerbatimArguments, timeout: 4000 })
         const parsed = JSON.parse(status.stdout) as { loggedIn?: boolean; authMethod?: string; apiProvider?: string }
         const authenticated = typeof parsed.loggedIn==='boolean'?parsed.loggedIn:undefined
         return { installed: true, executable, version: stdout.trim(), authenticated,

@@ -2,7 +2,6 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Archive, ChevronDown, ChevronRight, Folder, PencilLine, Pin, Plus, Search } from 'lucide-react'
 import type { RepositoryInspection, RunSummary, GoalSummary, MemoryEntry } from '../../shared/contracts'
 import type { Conversation } from '../../shared/conversations'
-import type { WorkspaceFileRequest } from '../../shared/workspace-files'
 import type { WorkspaceActivity } from './ide-workspace'
 import { ConversationActions, type ConversationMenuAction } from './conversation-management'
 
@@ -14,7 +13,7 @@ export function ProjectWorkspaceSidebar({workspace,projects,conversations,select
   onConversationAction?:(conversation:Conversation,action:ConversationMenuAction)=>void;onOpenLibrary?:()=>void;conversationRevision?:number;managementError?:string;managingId?:string
   workspace:string;projects:WorkspaceProject[];repository:RepositoryInspection;runs:RunSummary[];conversations:Conversation[];selected:string;selectedRunId?:string;busy:boolean;loaded:boolean
   onSelect:(id:string)=>void;onNew:()=>void;onProject:(workspace:string)=>void;onConversation:(workspace:string,id?:string)=>void;onOpenRun:(id:string)=>void;onProjects:(anchor?:HTMLElement)=>void;onBranches:(name?:string)=>void;onLegacy:()=>void
-  goals?:GoalSummary[];selectedGoalId?:string;onOpenGoal?:(id:string)=>void;memories?:MemoryEntry[];memoryFilter?:string;onMemoryFilter?:(status:string)=>void;onActivity?:(activity:WorkspaceActivity)=>void;footer?:ReactNode;activity?:WorkspaceActivity;onNavigate?:(view:'runs'|'goals'|'memory'|'scm')=>void;onOpenFile?:(input:WorkspaceFileRequest)=>void;scopeRunId?:string;onScope?:(id:string)=>void
+  goals?:GoalSummary[];selectedGoalId?:string;onOpenGoal?:(id:string)=>void;memories?:MemoryEntry[];memoryFilter?:string;onMemoryFilter?:(status:string)=>void;onActivity?:(activity:WorkspaceActivity)=>void;footer?:ReactNode;activity?:WorkspaceActivity;onNavigate?:(view:'runs'|'goals'|'memory'|'scm')=>void;scopeRunId?:string;onScope?:(id:string)=>void
 }) {
   const [query,setQuery]=useState(''),[expanded,setExpanded]=useState<string[]>([workspace])
   const [others,setOthers]=useState<Record<string,Conversation[]>>({}),[errors,setErrors]=useState<Record<string,string>>({})

@@ -1,10 +1,11 @@
+import { rm } from './helpers/database'
 import { afterEach, describe, expect, it } from 'vitest'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { LocalVerificationModule } from '../src/main/verification/local-verification'
 import { resolveVerificationCommands } from '../src/main/verification/command-plan'
-import { ForemanDatabase } from '../src/main/storage/database'
+import { ForemanDatabase } from './helpers/database'
 import { Orchestrator } from '../src/main/orchestrator'
 import { ExecutorRegistry } from '../src/main/executors/registry'
 import type { WorkspaceManager } from '../src/main/workspace/types'
@@ -16,6 +17,17 @@ afterEach(async () => { await Promise.all(workspaces.splice(0).map(directory => 
 const defaults = { enabled: true, commands: [], timeoutSeconds: 10, stopOnFailure: true }
 
 describe('LocalVerificationModule', () => {
+  it.each([
+    { declared: 'pnpm@9.0.0', lock: 'yarn.lock', expected: 'pnpm' },
+    { declared: 'npm@10.0.0', lock: 'pnpm-lock.yaml', expected: 'npm' },
+    { declared: undefined, lock: 'yarn.lock', expected: 'yarn' },
+    { declared: undefined, lock: 'bun.lock', expected: 'bun' }
+  ])('discovers scripts using $expected without executing them', async ({ declared, lock, expected }) => {
+    const directory = await workspace()
+    await writeFile(join(directory, 'package.json'), JSON.stringify({ packageManager: declared, scripts: { test: 'must-not-run' } }))
+    await writeFile(join(directory, lock), '')
+    expect((await resolveVerificationCommands(directory, defaults)).commands).toEqual([`${expected} run test`])
+  })
   it('独立记录命令退出码、输出和总门禁结果', async () => {
     const verification = new LocalVerificationModule()
     const report = await verification.verify(process.cwd(), {

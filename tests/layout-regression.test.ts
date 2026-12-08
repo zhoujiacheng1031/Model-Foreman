@@ -89,7 +89,6 @@ describe('renderer layout contracts', () => {
     expect(styles).toMatch(/\.delivery-readiness small\s*\{[^}]*font-size:var\(--font-sm\)/)
     expect(styles).toMatch(/\.delivery-inspector \.delivery-step-copy b\s*\{[^}]*font-size:var\(--font-body\)/)
     expect(styles).toMatch(/\.delivery-inspector \.delivery-step-copy small\s*\{[^}]*font-size:var\(--font-sm\)/)
-    expect(styles).toMatch(/\.repository-rail-summary small\s*\{[^}]*font-size:var\(--font-xs\)/)
   })
 
   it('uses a scalable cat identity and keeps branding out of the workspace sidebar', () => {
@@ -198,8 +197,8 @@ describe('renderer layout contracts', () => {
     expect(app).toContain('<ConversationWorkbench key={settings.workspace}')
     expect(app).toContain('返回主对话')
     expect(app).not.toContain("setView('workflow')")
-    expect(app).toContain('aria-label="资源管理器"')
-    expect(app).toContain('aria-label="源代码管理"')
+    expect(app).not.toContain('aria-label="资源管理器"')
+    expect(app).toContain('aria-label="变更"')
     expect(app).toContain("editorTabs.filter(tab=>tab.kind==='task')")
     expect(app).toContain('<ProjectWorkspace workspace={settings.workspace}')
     expect(app).toContain("activity==='settings'")

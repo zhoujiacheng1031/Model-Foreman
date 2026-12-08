@@ -64,7 +64,7 @@ export class NativeProtocolRunner {
       emit(`正在通过 ${transport==='app-server'?'Codex app-server':'ACP'} 连接客户端。`,'status')
       if(transport==='app-server')return complete(await this.codex(rpc,request,emit,timeoutMs))
       try{return complete(await this.acp(rpc,request,emit,timeoutMs))}catch(error){if(error instanceof RpcError&&error.code===-32000)throw new Error('Antigravity authentication required：请完成原生账号登录后重试。');throw error}
-    }finally{this.executions.delete(id);rpc.close()}
+    }finally{await rpc.close();this.executions.delete(id)}
   }
   private async codex(rpc:StdioRpc,request:ExecuteRequest,emit:(message:string,kind?:'stdout'|'status')=>void,timeoutMs:number):Promise<ExecuteResult>{
     await initializeCodex(rpc)

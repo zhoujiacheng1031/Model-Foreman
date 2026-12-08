@@ -21,12 +21,12 @@ export class NativeCliExecutor extends ProcessExecutor implements AgentExecutor 
     const executable = this.executable, env = buildCliEnvironment(process.env, [executable])
     try {
       const invocation = commandInvocation(executable, ['--version'], env)
-      const result = await execFileAsync(invocation.command, invocation.args, { env, timeout:8000 })
+      const result = await execFileAsync(invocation.command, invocation.args, { env, windowsVerbatimArguments: invocation.windowsVerbatimArguments, timeout:8000 })
       if (this.kind === 'opencode') this.openCodeMajor = Number((result.stdout || result.stderr).match(/\b(\d+)\./)?.[1] ?? 1)
       if(this.kind==='cursor'){
         try{
           const command=commandInvocation(executable,['status','--format','json'],env)
-          const status=JSON.parse((await execFileAsync(command.command,command.args,{env,timeout:8000})).stdout)
+          const status=JSON.parse((await execFileAsync(command.command,command.args,{env,windowsVerbatimArguments:command.windowsVerbatimArguments,timeout:8000})).stdout)
           if(typeof status.isAuthenticated==='boolean')return{installed:true,executable,version:(result.stdout||result.stderr).trim(),authenticated:status.isAuthenticated,authenticationMessage:status.isAuthenticated?'Cursor 原生账号已登录；模型调用仍需预检。':'Cursor 尚未登录，请运行 agent login。'}
         }catch{/* Older clients may not expose a structured status; keep authentication unknown. */}
       }

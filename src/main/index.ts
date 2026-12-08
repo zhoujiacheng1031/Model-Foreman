@@ -1,4 +1,5 @@
-import { WorkspaceFiles, workspaceFileRoot } from './workspace/files'
+import { workspaceFileRoot } from './workspace/files'
+import { RepositoryHistory } from './repository-history'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, shell, safeStorage } from 'electron'
 import { desktopWindowOptions } from './window-options'
 import { spawn } from 'node:child_process'
@@ -34,6 +35,8 @@ import { branchSwitchSchema, roleSchema } from './validation'
 import { branchSwitchWorkBlocker } from '../shared/repository-branches'
 import { ConnectorDiscovery } from './connector-discovery'
 import { ConnectorHistoryImport } from './conversations/history-import'
+import { hasTerminatingProcesses, whenProcessTreesStopped } from './executors/process-tree'
+import { resolveVerificationCommands } from './verification/command-plan'
 
 let mainWindow: BrowserWindow | null = null
 let database: ForemanDatabase
@@ -54,6 +57,7 @@ let conversationSources: ConversationSources
 let conversationActivities:ConversationActivitiesService
 let connectorMaintenance:ConnectorMaintenanceService | undefined
 let decidingUpdateQuit = false
+let waitingForProcesses = false
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
@@ -151,9 +155,13 @@ function registerIpc(): void {
   })
   ipcMain.handle('agent-environment:inspect', (_event, workspace: string) => agentEnvironment.inspect(workspace))
   ipcMain.handle('repository:inspect', (_event, workspace: string) => repositories.inspect(workspace))
-  const workspaceFiles = new WorkspaceFiles(input => workspaceFileRoot(input, database.getSettings().workspace, id => database.getRun(id)?.run, id => delivery.inspect(id)))
-  ipcMain.handle('workspace:files', (_event, input) => workspaceFiles.list(input))
-  ipcMain.handle('workspace:file', (_event, input) => workspaceFiles.read(input))
+  const fileRoot = (input: import('../shared/workspace-files').WorkspaceFileRequest) => workspaceFileRoot(input, database.getSettings().workspace, id => database.getRun(id)?.run, id => delivery.inspect(id))
+  const repositoryHistory = new RepositoryHistory(fileRoot)
+  ipcMain.handle('repository:history', (_event, input) => repositoryHistory.history(input))
+  ipcMain.handle('repository:commit', (_event, input) => repositoryHistory.commit(input))
+  ipcMain.handle('repository:commit-patch', (_event, input) => repositoryHistory.commitPatch(input))
+  ipcMain.handle('repository:local', (_event, input) => repositoryHistory.local(input))
+  ipcMain.handle('repository:local-patch', (_event, input) => repositoryHistory.localPatch(input))
   ipcMain.handle('repository:changes', (_event, workspace: string) => repositories.inspectChanges(workspace))
   ipcMain.handle('repository:switch-branch', (_event, raw: unknown) => {
     const input = validated(branchSwitchSchema, raw)
@@ -200,6 +208,10 @@ function registerIpc(): void {
   ipcMain.handle('runs:approve', (_event, runId: string) => orchestrator.approve(runId))
   ipcMain.handle('runs:contract:update', (_event, runId: string, contract: import('../shared/contracts').ExecutionContract) => orchestrator.updateContract(runId, contract))
   ipcMain.handle('runs:verification:preview', (_event, runId: string, contract?: import('../shared/contracts').ExecutionContract) => orchestrator.previewVerification(runId, contract))
+  ipcMain.handle('verification:workspace-preview', (_event, workspace: string, settings: unknown) => {
+    if (typeof workspace !== 'string' || resolve(workspace) !== resolve(database.getSettings().workspace)) throw new Error('当前项目已变化，请刷新设置后重试。')
+    return resolveVerificationCommands(workspace, validated(appSettingsSchema.shape.verification, settings))
+  })
   ipcMain.handle('runs:command', async (_event, runId: string, command: RunCommand) => {
     if (command.type === 'resume') return goalRuntime.resumeRun(runId, command.instructions)
     if (command.type === 'pause') { await goalRuntime.pauseRun(runId); return database.getRun(runId)!.run }
@@ -293,6 +305,7 @@ app.whenReady().then(() => {
 })
 
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
+app.on('will-quit', () => database?.close())
 app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow() })
 app.on('before-quit', event => {
   if (connectorMaintenance?.hasPendingUpdates()) {
@@ -307,6 +320,13 @@ app.on('before-quit', event => {
     return
   }
   scheduler?.stop(); githubFollowup?.stopScheduler(); conversationActivities?.stop(); conversations?.shutdown(); orchestrator?.shutdown()
+  if (hasTerminatingProcesses()) {
+    event.preventDefault()
+    if (!waitingForProcesses) {
+      waitingForProcesses = true
+      void whenProcessTreesStopped().then(() => { waitingForProcesses = false; app.quit() })
+    }
+  }
 })
 
 function desktopHandoffPrompt(run: import('../shared/contracts').RunSummary): string {

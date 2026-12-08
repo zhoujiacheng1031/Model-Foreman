@@ -484,7 +484,7 @@ export interface WorkspaceInspection {
   filesChanged: number
   additions: number
   deletions: number
-  files?: Array<{ path: string; additions: number; deletions: number; binary: boolean }>
+  files?: Array<{ path: string; oldPath?: string; additions: number; deletions: number; binary: boolean }>
   truncated?: boolean
 }
 
@@ -529,8 +529,11 @@ export interface ForemanBridge extends ConversationBridge, HistoryImportBridge {
   inspectAgentEnvironment(workspace: string): Promise<AgentEnvironment>
   inspectRepository(workspace: string): Promise<RepositoryInspection>
   inspectRepositoryChanges(workspace: string): Promise<WorkspaceInspection>
-  listWorkspaceFiles(input: import('./workspace-files').WorkspaceFileRequest): Promise<import('./workspace-files').WorkspaceDirectory>
-  readWorkspaceFile(input: import('./workspace-files').WorkspaceFileRequest): Promise<import('./workspace-files').WorkspaceFilePreview>
+  getRepositoryHistory(input: import('./repository-history').GitHistoryRequest): Promise<import('./repository-history').GitHistory>
+  getRepositoryCommit(input: import('./repository-history').GitCommitRequest): Promise<import('./repository-history').GitCommitDetails>
+  getRepositoryCommitPatch(input: import('./repository-history').GitCommitPatchRequest): Promise<WorkspaceInspection>
+  getRepositoryLocalChanges(input: import('./repository-history').GitWorkspaceRequest): Promise<import('./repository-history').GitLocalChanges>
+  getRepositoryLocalPatch(input: import('./repository-history').GitLocalPatchRequest): Promise<WorkspaceInspection>
   switchRepositoryBranch(input: BranchSwitchInput): Promise<RepositoryInspection>
   inspectGitHubDelivery(workspace: string): Promise<GitHubDeliveryStatus>
   readGitHubRepairFeedback(workspace: string): Promise<GitHubDeliveryStatus>
@@ -550,6 +553,7 @@ export interface ForemanBridge extends ConversationBridge, HistoryImportBridge {
   approvePlan(runId: string): Promise<RunSummary>
   updateContract(runId: string, contract: ExecutionContract): Promise<RunSummary>
   previewVerification(runId: string, contract?: ExecutionContract): Promise<VerificationCommandPlan>
+  previewWorkspaceVerification(workspace: string, settings: VerificationSettings): Promise<VerificationCommandPlan>
   commandRun(runId: string, command: RunCommand): Promise<RunSummary>
   pauseRun(runId: string): Promise<void>
   resumeRun(runId: string, instructions?: string): Promise<RunSummary>

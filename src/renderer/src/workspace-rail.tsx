@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react'
-import { Brain, Files, GitBranch, Home, Layers, Target } from 'lucide-react'
+import { Brain, GitBranch, Home, Layers, Target } from 'lucide-react'
 import type { WorkspaceActivity } from './ide-workspace'
 import { workspaceNavigation } from './workspace-navigation'
 
-const icons = { conversations: Home, tasks: Layers, explorer: Files, scm: GitBranch, goals: Target, memory: Brain }
+const icons = { conversations: Home, tasks: Layers, scm: GitBranch, goals: Target, memory: Brain }
 
 export function WorkspaceRail({ activity, onActivity, children }: {
   activity: WorkspaceActivity; onActivity: (activity: WorkspaceActivity) => void; children: ReactNode

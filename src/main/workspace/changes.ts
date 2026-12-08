@@ -12,10 +12,10 @@ export function parseNumstat(value: string): NonNullable<WorkspaceInspection['fi
     if (!records[i]) continue
     const match = records[i].match(/^([^\t]+)\t([^\t]+)\t([\s\S]*)$/)
     if (!match) continue
-    let path = match[3]
-    if (!path) { i++; path = records[++i] ?? '' } // -z rename: counts, old path, new path
+    let path = match[3], oldPath: string | undefined
+    if (!path) { oldPath = records[++i]; path = records[++i] ?? '' } // -z rename: counts, old path, new path
     if (!path) continue
-    files.push({ path, additions: Number.isFinite(Number(match[1])) ? Number(match[1]) : 0, deletions: Number.isFinite(Number(match[2])) ? Number(match[2]) : 0, binary: match[1] === '-' || match[2] === '-' })
+    files.push({ path, ...(oldPath ? { oldPath } : {}), additions: Number.isFinite(Number(match[1])) ? Number(match[1]) : 0, deletions: Number.isFinite(Number(match[2])) ? Number(match[2]) : 0, binary: match[1] === '-' || match[2] === '-' })
   }
   return files
 }

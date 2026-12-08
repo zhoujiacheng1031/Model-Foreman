@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, isAbsolute, join, win32 } from 'node:path'
+import { posix, win32 } from 'node:path'
 import { promisify } from 'node:util'
 import { zcodeDefaultModel } from '../../shared/executors'
 import { buildCliEnvironment } from './cli-environment'
@@ -18,12 +18,12 @@ interface LaunchOptions { env?: NodeJS.ProcessEnv; home?: string; platform?: Nod
 export function resolveZcodeLaunch(options: LaunchOptions = {}): ZcodeLaunch {
   const env = options.env ?? process.env; const home = options.home ?? homedir()
   const platform = options.platform ?? process.platform; const exists = options.exists ?? existsSync
-  const path = platform === 'win32' ? win32 : { join, dirname, isAbsolute }
+  const path = platform === 'win32' ? win32 : posix
   const explicit = env.FOREMAN_ZCODE_PATH
   if (explicit && (!path.isAbsolute(explicit) || !exists(explicit))) throw new Error('FOREMAN_ZCODE_PATH 必须指向存在的 ZCode CLI 绝对路径')
   const standalone = resolveExecutable('zcode', env)
   const bundles = platform === 'darwin'
-    ? ['/Applications', join(home, 'Applications')].map((root) => join(root, 'ZCode.app', 'Contents', 'Resources', 'glm', 'zcode.cjs'))
+    ? ['/Applications', path.join(home, 'Applications')].map((root) => path.join(root, 'ZCode.app', 'Contents', 'Resources', 'glm', 'zcode.cjs'))
     : platform === 'win32'
       ? [env.LOCALAPPDATA && win32.join(env.LOCALAPPDATA, 'Programs', 'ZCode'), env.ProgramFiles && win32.join(env.ProgramFiles, 'ZCode')].filter((root): root is string => Boolean(root)).map((root) => win32.join(root, 'resources', 'glm', 'zcode.cjs'))
       : ['/opt/ZCode/resources/glm/zcode.cjs', '/opt/zcode/resources/glm/zcode.cjs']
@@ -68,7 +68,7 @@ export class ZcodeExecutor extends ProcessExecutor implements AgentExecutor {
       const launch = this.locate()
       const env = { ...buildCliEnvironment(process.env, [launch.command]), ...launch.environment }
       const invocation = commandInvocation(launch.command, [...launch.args, '--version'], env)
-      const { stdout } = await exec(invocation.command, invocation.args, { env, timeout: 5000 })
+      const { stdout } = await exec(invocation.command, invocation.args, { env, windowsVerbatimArguments: invocation.windowsVerbatimArguments, timeout: 5000 })
       if (!/\d+\.\d+/.test(stdout)) throw new Error('无有效版本')
       return { installed: true, executable: launch.executable, version: stdout.trim(),
         authenticationMessage: '使用 ZCode 原生配置与凭据；安装不代表认证通过，开始任务前会实际预检当前模型。' }

@@ -41,17 +41,24 @@ export class LocalVerificationModule implements VerificationModule {
       const started = Date.now(); let output = ''; let settled = false
       const invocation = verificationCommand(command)
       const child = spawn(invocation.command, invocation.args, { cwd: workspace, env: process.env, detached: process.platform !== 'win32', windowsVerbatimArguments: process.platform === 'win32' })
-      const terminate = () => terminateProcessTree(child)
+      let stopping: Promise<void> | undefined, timedOut = false
+      const terminate = () => { stopping ??= terminateProcessTree(child) }
       signal.addEventListener('abort', terminate, { once: true })
       const append = (chunk: Buffer) => { output = (output + chunk.toString()).slice(-24000) }
       child.stdout?.on('data', append); child.stderr?.on('data', append)
-      const timer = setTimeout(() => { terminate(); finish(null, false, `${output}\n[timeout]`) }, timeoutSeconds * 1000)
+      const timer = setTimeout(() => { timedOut = true; terminate() }, timeoutSeconds * 1000)
       const finish = (exitCode: number | null, passed: boolean, finalOutput = output) => {
         if (settled) return; settled = true; clearTimeout(timer); signal.removeEventListener('abort', terminate)
         resolve({ command, exitCode, passed, durationMs: Date.now() - started, output: finalOutput.trim() })
       }
-      child.on('error', (error) => finish(null, false, `${output}\n${error.message}`))
-      child.on('close', (code) => finish(code, code === 0))
+      child.on('error', async error => {
+        if (child.pid) { terminate(); await stopping }
+        finish(null, false, `${output}\n${error.message}`)
+      })
+      child.on('close', async code => {
+        await stopping
+        finish(timedOut ? null : code, !timedOut && !signal.aborted && code === 0, timedOut ? `${output}\n[timeout]` : output)
+      })
     })
   }
 

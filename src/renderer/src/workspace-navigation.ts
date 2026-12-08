@@ -3,7 +3,7 @@ import type { WorkspaceActivity } from './ide-workspace'
 
 export const workspaceNavigation = [
   {id:'conversations',label:'主对话'}, {id:'tasks',label:'任务'},
-  {id:'explorer',label:'文件'}, {id:'scm',label:'变更'},
+  {id:'scm',label:'变更'},
   {id:'goals',label:'目标'}, {id:'memory',label:'记忆'}
 ] as const
 

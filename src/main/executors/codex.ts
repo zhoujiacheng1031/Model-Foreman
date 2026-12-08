@@ -19,10 +19,10 @@ export class CodexExecutor extends ProcessExecutor implements AgentExecutor {
     const env = buildCliEnvironment(process.env, [executable])
     try {
       const version = commandInvocation(executable, ['--version'], env)
-      const { stdout } = await execFileAsync(version.command, version.args, { env, timeout: 4000 })
+      const { stdout } = await execFileAsync(version.command, version.args, { env, windowsVerbatimArguments: version.windowsVerbatimArguments, timeout: 4000 })
       try {
         const login = commandInvocation(executable, ['login', 'status'], env)
-        const status = await execFileAsync(login.command, login.args, { env, timeout: 4000 })
+        const status = await execFileAsync(login.command, login.args, { env, windowsVerbatimArguments: login.windowsVerbatimArguments, timeout: 4000 })
         const message = `${status.stdout}\n${status.stderr}`.trim()
         const authenticated = codexAuthenticationStatus(message)
         return { installed: true, executable, version: stdout.trim(), authenticated,

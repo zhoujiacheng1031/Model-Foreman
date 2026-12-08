@@ -2,14 +2,21 @@ name: Validate and package desktop release
 
 on:
   workflow_dispatch:
+    inputs:
+      windows_runtime_run:
+        description: 'Optional existing run ID: repeat native Windows acceptance on its verified installer'
+        required: false
+        type: string
   push:
     tags: ['v*']
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   macos:
+    if: ${{ !inputs.windows_runtime_run }}
     runs-on: macos-15
     timeout-minutes: 45
     env:
@@ -41,7 +48,7 @@ jobs:
         run: node scripts/verify-macos-package.mjs
       - uses: actions/upload-artifact@v4
         with:
-          name: model-foreman-macos-${{ github.ref_name }}
+          name: model-foreman-macos-${{ github.run_id }}
           path: |
             release/*.dmg
             release/*.zip
@@ -50,25 +57,60 @@ jobs:
           retention-days: 14
 
   windows:
+    if: ${{ !inputs.windows_runtime_run }}
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - name: Use deterministic line endings in Git fixtures
+        run: git config --global core.autocrlf false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: npm run typecheck
-      - run: npx vitest run tests/process-tree.test.ts tests/validation.test.ts tests/role-protocol.test.ts
+      - name: Run the complete Windows suite with failure evidence
+        run: |
+          New-Item -ItemType Directory -Force output | Out-Null
+          npm test -- --maxWorkers=2 --reporter=default --reporter=json --outputFile=output/windows-tests.json
       - run: npm run dist:win
       - name: Verify the NSIS application payload
         run: node scripts/verify-windows-package.mjs
+      - name: Install, launch, relaunch and uninstall the Windows application
+        shell: powershell
+        run: ./scripts/verify-windows-runtime.ps1
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: model-foreman-windows-${{ github.ref_name }}
+          name: model-foreman-windows-${{ github.run_id }}
           path: |
             release/*.exe
             release/*-windows-verification.json
+            output/windows-runtime/**
+            output/windows-tests.json
+          if-no-files-found: error
+          retention-days: 14
+
+  windows-runtime:
+    if: ${{ inputs.windows_runtime_run != '' }}
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: model-foreman-windows-${{ inputs.windows_runtime_run }}
+          run-id: ${{ inputs.windows_runtime_run }}
+          github-token: ${{ github.token }}
+          path: .
+      - name: Repeat native acceptance on the verified installer
+        shell: powershell
+        run: ./scripts/verify-windows-runtime.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: model-foreman-windows-runtime-${{ github.run_id }}
+          path: output/windows-runtime/**
           if-no-files-found: error
           retention-days: 14
