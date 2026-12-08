@@ -45,7 +45,7 @@ function Wait-Until([scriptblock]$Check, [int]$Seconds = 60) {
 }
 function Start-Foreman {
   $executable = Join-Path $installation 'Model Foreman.exe'
-  $script:ownedProcess = Start-Process -FilePath $executable -WorkingDirectory $workspace -ArgumentList @("--user-data-dir=$acceptanceProfile", '--force-renderer-accessibility', '--enable-logging=file', "--log-file=$(Join-Path $Output 'electron.log')") -RedirectStandardOutput (Join-Path $Output "$stage.stdout.log") -RedirectStandardError (Join-Path $Output "$stage.stderr.log") -PassThru
+  $script:ownedProcess = Start-Process -FilePath $executable -WorkingDirectory $workspace -ArgumentList @("--user-data-dir=$acceptanceProfile", '--force-renderer-accessibility', '--enable-features=UiaProvider', '--enable-logging=file', "--log-file=$(Join-Path $Output 'electron.log')") -RedirectStandardOutput (Join-Path $Output "$stage.stdout.log") -RedirectStandardError (Join-Path $Output "$stage.stderr.log") -PassThru
   $window = Wait-Until {
     $script:ownedProcess.Refresh()
     if ($script:ownedProcess.MainWindowHandle -ne [IntPtr]::Zero) { return [Windows.Automation.AutomationElement]::FromHandle($script:ownedProcess.MainWindowHandle) }
