@@ -95,7 +95,7 @@ describe('native protocol execution and discovery',()=>{
   })
   it('fails pending requests on invalid frames, early exit and request timeout',async()=>{
     const f=await fixture()
-    for(const method of['bad-json','exit','hang']){const rpc=new StdioRpc(f.executable,[],f.root);try{await expect(rpc.request(method,{},200)).rejects.toThrow()}finally{rpc.close()}}
+    for(const method of['bad-json','exit','hang']){const rpc=new StdioRpc(f.executable,[],f.root);try{await expect(rpc.request(method,{},200)).rejects.toThrow()}finally{await rpc.close()}}
   })
   it('rejects unknown model IDs before an ACP prompt can be sent',async()=>{
     const f=await fixture()

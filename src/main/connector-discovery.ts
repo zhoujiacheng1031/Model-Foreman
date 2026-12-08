@@ -64,7 +64,7 @@ export async function discoverNativeConnection(capability: ExecutorCapability, w
   } catch(error) {
     const authentication=error instanceof RpcError&&error.code===-32000
     return {...capability,...(authentication?{authenticated:false,authenticationMessage:'原生客户端需要重新登录。'}:{}),connection:{...base,state:authentication?'login_required':'error',message:authentication?'原生账号尚未登录，请登录后重试。':'原生连接未完成。请检查客户端版本、账号和网络后重试；现有配置已保留。'}}
-  } finally {rpc?.close()}
+  } finally {await rpc?.close()}
 }
 
 export class ConnectorDiscovery {
