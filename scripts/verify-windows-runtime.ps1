@@ -27,6 +27,7 @@ public class ForemanWindowCapture {
   [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Rect rect);
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);
+  [DllImport("kernel32.dll")] public static extern bool GetExitCodeProcess(IntPtr process, out uint code);
 }
 '@
 
@@ -46,6 +47,7 @@ function Wait-Until([scriptblock]$Check, [int]$Seconds = 60) {
 function Start-Foreman {
   $executable = Join-Path $installation 'Model Foreman.exe'
   $script:ownedProcess = Start-Process -FilePath $executable -WorkingDirectory $workspace -ArgumentList @("--user-data-dir=$acceptanceProfile", '--force-renderer-accessibility', '--enable-features=UiaProvider', '--enable-logging=file', "--log-file=$(Join-Path $Output 'electron.log')") -RedirectStandardOutput (Join-Path $Output "$stage.stdout.log") -RedirectStandardError (Join-Path $Output "$stage.stderr.log") -PassThru
+  $script:ownedHandle = $script:ownedProcess.Handle
   $window = Wait-Until {
     $script:ownedProcess.Refresh()
     if ($script:ownedProcess.MainWindowHandle -ne [IntPtr]::Zero) { return [Windows.Automation.AutomationElement]::FromHandle($script:ownedProcess.MainWindowHandle) }
@@ -81,7 +83,10 @@ function Capture-Window([string]$Name) {
 function Close-Foreman {
   if (!$script:ownedProcess.CloseMainWindow()) { throw 'Normal application close was refused' }
   if (!$script:ownedProcess.WaitForExit(20000)) { throw 'Application did not exit normally' }
-  if ($script:ownedProcess.ExitCode -ne 0) { throw "Application exited with $($script:ownedProcess.ExitCode)" }
+  $code = [uint32]0
+  if (![ForemanWindowCapture]::GetExitCodeProcess($script:ownedHandle, [ref]$code)) { throw 'Cannot read native application exit code' }
+  if ($code -ne 0) { throw "Application exited with $code" }
+  $results.normalExitCodes = @($results.normalExitCodes) + @($code)
   $script:ownedProcess = $null
 }
 
