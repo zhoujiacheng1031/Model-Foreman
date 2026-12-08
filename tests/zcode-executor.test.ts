@@ -1,11 +1,12 @@
-import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { rm } from './helpers/database'
+import { mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, describe, expect, it } from 'vitest'
 import { ZcodeExecutor, resolveZcodeLaunch, type ZcodeLaunch } from '../src/main/executors/zcode'
 import { ExecutorRegistry } from '../src/main/executors/registry'
 import { ModelRuntimeGate } from '../src/main/model-runtime'
-import { ForemanDatabase, defaultSettings } from '../src/main/storage/database'
+import { ForemanDatabase, defaultSettings } from './helpers/database'
 import { appSettingsSchema } from '../src/main/validation'
 import { executorReadiness, modelReadiness } from '../src/renderer/src/runtime-readiness'
 import { buildModelCapabilityTargets } from '../src/renderer/src/model-capabilities'
@@ -58,7 +59,7 @@ describe('ZCode product executor', () => {
     const result = await executor.execute({ ...request, role })
     expect(result).toMatchObject({ output: 'OK', usage: { inputTokens: 12, outputTokens: 4 }, sessionId: 'sess_test' })
     const invocation = JSON.parse(await readFile(log, 'utf8'))
-    expect(invocation.cwd).toBe(await realpath(root))
+    expect(await realpath(invocation.cwd)).toBe(await realpath(root))
     expect(invocation.args).toEqual(expect.arrayContaining(['--cwd', root, '--mode', role === 'implementer' ? 'yolo' : 'plan', '--output-format', 'stream-json']))
     expect(invocation.args).not.toContain('--model')
     expect(invocation.args).not.toContain('--effort')

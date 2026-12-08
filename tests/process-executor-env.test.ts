@@ -44,14 +44,17 @@ describe('ProcessExecutor GUI environment', () => {
     const cliDirectory = join(home, '.local', 'bin')
     const nodeDirectory = join(home, '.nvm', 'versions', 'node', 'v22.0.0', 'bin')
     await Promise.all([mkdir(cliDirectory, { recursive:true }), mkdir(nodeDirectory, { recursive:true })])
-    const cli = join(cliDirectory, 'codex')
-    const node = join(nodeDirectory, 'node')
-    await writeFile(cli, '#!/usr/bin/env node\nconsole.log("runtime-ok")\n')
-    await writeFile(node, '#!/bin/sh\nprintf \'runtime-ok\\n\'\n')
+    const windows = process.platform === 'win32'
+    const cli = join(cliDirectory, windows ? 'codex.cmd' : 'codex')
+    const node = join(nodeDirectory, windows ? 'node.cmd' : 'node')
+    const script = join(cliDirectory, 'cli.cjs')
+    await writeFile(script, 'console.log("runtime-ok")')
+    await writeFile(cli, windows ? `@node "${script}"\r\n` : '#!/usr/bin/env node\nconsole.log("runtime-ok")\n')
+    await writeFile(node, windows ? `@"${process.execPath}" %*\r\n` : '#!/bin/sh\nprintf \'runtime-ok\\n\'\n')
     await Promise.all([chmod(cli, 0o755), chmod(node, 0o755)])
 
     const previous = { HOME:process.env.HOME, PATH:process.env.PATH }
-    process.env.HOME = home; process.env.PATH = '/usr/bin:/bin'
+    process.env.HOME = home; process.env.PATH = windows ? join(process.env.SystemRoot ?? 'C:\\Windows','System32') : '/usr/bin:/bin'
     try {
       const request: ExecuteRequest = {
         runId:'gui-path', role:'planner', model:'test', effort:'medium', prompt:'', workspace:home, emit:()=>{}
@@ -66,8 +69,10 @@ describe('ProcessExecutor GUI environment', () => {
 
   it('does not present the non-fatal Codex model refresh timeout as a task error', async () => {
     const folder = await mkdtemp(join(tmpdir(), 'foreman-codex-warning-'))
-    const cli = join(folder, 'codex-warning')
-    await writeFile(cli, '#!/bin/sh\necho "2026-08-12T08:46:18Z ERROR codex_models_manager::manager: failed to refresh available models: timeout waiting for child process to exit" >&2\necho ok\n')
+    const script = join(folder, 'warning.cjs'), windows = process.platform === 'win32'
+    const cli = windows ? join(folder, 'codex-warning.cmd') : script
+    await writeFile(script, '#!/usr/bin/env node\nconsole.error("2026-08-12T08:46:18Z ERROR codex_models_manager::manager: failed to refresh available models: timeout waiting for child process to exit");console.log("ok")\n')
+    if (windows) await writeFile(cli, `@"${process.execPath}" "${script}" %*\r\n`)
     await chmod(cli, 0o755)
     const events: Array<{kind:string;message:string}> = []
     try {

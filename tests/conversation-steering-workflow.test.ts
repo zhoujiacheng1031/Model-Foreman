@@ -1,6 +1,7 @@
+import { rmSync } from './helpers/database'
 import { approvePendingInstructions } from './helpers/conversation-instructions'
 import { randomUUID } from 'node:crypto'
-import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { ConversationRuntime } from '../src/main/conversations/runtime'

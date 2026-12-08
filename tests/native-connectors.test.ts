@@ -1,4 +1,5 @@
-import { chmod, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { rm } from './helpers/database'
+import { chmod, mkdtemp, realpath, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -6,7 +7,7 @@ import { additionalCliKinds, connectorDefaultModelId } from '../src/shared/execu
 import { NativeCliExecutor, nativeCliInvocation, nativeCliFailure, parseNativeOutput } from '../src/main/executors/native-cli'
 import { ExecutorRegistry } from '../src/main/executors/registry'
 import { ModelRuntimeGate } from '../src/main/model-runtime'
-import { defaultSettings, ForemanDatabase } from '../src/main/storage/database'
+import { defaultSettings, ForemanDatabase } from './helpers/database'
 import { appSettingsSchema } from '../src/main/validation'
 import { resolveExecutable } from '../src/main/executors/executable-locator'
 import { executorReadiness } from '../src/renderer/src/runtime-readiness'
@@ -51,7 +52,7 @@ describe('native connector integration', () => {
       const result=await executor.execute({...request,role})
       const actual=JSON.parse(result.output)
       expect(actual.prompt).toBe(request.prompt)
-      expect(actual.cwd).toBe(await realpath(request.workspace))
+      expect(await realpath(actual.cwd)).toBe(await realpath(request.workspace))
       expect(actual.args).not.toContain(connectorDefaultModelId)
       expect(result.usage).toMatchObject({inputTokens:7,outputTokens:3})
       expect(actual.args).toEqual(nativeCliInvocation(kind,request.model,role==='implementer',request.prompt).args)

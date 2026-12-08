@@ -60,6 +60,13 @@ export const defaultSettings = (workspace: string): AppSettings => ({
 
 export class ForemanDatabase {
   private readonly db: DatabaseSync
+  private closed = false
+
+  close(): void {
+    if (this.closed) return
+    this.db.close()
+    this.closed = true
+  }
 
   constructor(path: string, workspace: string, private readonly connectorSecrets?: {encrypt:(text:string)=>string;decrypt:(text:string)=>string}) {
     this.db = new DatabaseSync(path)

@@ -1,9 +1,10 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { rmSync } from './helpers/database'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { GitHubFollowupRuntime } from '../src/main/github-followup'
-import { ForemanDatabase } from '../src/main/storage/database'
+import { ForemanDatabase } from './helpers/database'
 import type { GitHubDeliveryStatus, RepositoryInspection } from '../src/shared/contracts'
 
 const first = 'a'.repeat(40), second = 'b'.repeat(40)

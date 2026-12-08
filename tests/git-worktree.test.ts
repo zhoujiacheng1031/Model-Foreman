@@ -32,7 +32,7 @@ describe('GitWorktreeManager', () => {
     const prepared = await manager.prepare(run)
 
     expect(prepared.isolated).toBe(true)
-    expect(prepared.path).toBe(join(realpathSync(repository), '.foreman', 'worktrees', run.id))
+    expect(realpathSync.native(prepared.path)).toBe(realpathSync.native(join(repository, '.foreman', 'worktrees', run.id)))
     expect(execFileSync('git', ['-C', repository, 'status', '--porcelain'], { encoding: 'utf8' })).not.toContain('.foreman')
     expect(prepared.baseCommit).toMatch(/^[a-f0-9]{40}$/)
     expect(prepared.branch).toBe('foreman/隔离测试-12345678')

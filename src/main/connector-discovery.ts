@@ -57,7 +57,7 @@ export async function discoverNativeConnection(capability: ExecutorCapability, w
     let models:ModelDefinition[]=kind==='claude'?(await discoverClaudeModelIds(undefined,workspace)).map(id=>({id,label:id,efforts:['low','medium','high'] as Effort[],source:'discovered' as const})):[]
     if(kind==='opencode'){
       const env=buildCliEnvironment(process.env,[capability.executable]),command=commandInvocation(capability.executable,['models',...(Number(capability.version.match(/\d+/)?.[0])>=2?['--pure']:[])],env)
-      const {stdout}=await execFileAsync(command.command,command.args,{cwd:workspace,env,timeout:15_000,maxBuffer:1_000_000})
+      const {stdout}=await execFileAsync(command.command,command.args,{cwd:workspace,env,windowsVerbatimArguments:command.windowsVerbatimArguments,timeout:15_000,maxBuffer:1_000_000})
       models=[...new Set(stdout.split(/\r?\n/).map(line=>line.trim()).filter(line=>/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_./:-]+$/.test(line)&&line.length<=160))].slice(0,39).map(id=>({id,label:id,efforts:['default'],source:'discovered'}))
     }
     return {...capability,connection:{...base,state:capability.authenticated===false?'login_required':capability.authenticated===true?'connected':'unavailable',models,message:capability.authenticationMessage||'沿用原生客户端认证；模型调用需验证。'}}

@@ -16,6 +16,7 @@ export abstract class ProcessExecutor {
       const invocation = commandInvocation(command, args, env)
       const child = spawn(invocation.command, invocation.args, {
         cwd: request.workspace,
+        windowsVerbatimArguments: invocation.windowsVerbatimArguments,
         env,
         detached: process.platform !== 'win32',
         stdio: ['pipe', 'pipe', 'pipe']
@@ -67,7 +68,7 @@ export abstract class ProcessExecutor {
     return new Promise((resolve, reject) => {
       const env = { ...buildCliEnvironment(process.env, [command]), ...environment }
       const invocation = commandInvocation(command, args, env)
-      const child = spawn(invocation.command, invocation.args, { cwd: workspace, env, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] })
+      const child = spawn(invocation.command, invocation.args, { cwd: workspace, env, windowsVerbatimArguments: invocation.windowsVerbatimArguments, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] })
       let output = ''; let timedOut = false; let stopping: Promise<void> | undefined
       const timer = setTimeout(() => { timedOut = true; stopping = terminateProcessTree(child) }, 45_000)
       child.stdout.on('data', (chunk: Buffer) => { output += chunk.toString() })

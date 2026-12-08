@@ -8,16 +8,16 @@ const git=(root:string,...args:string[])=>execFileSync('git',['-C',root,...args]
 function fixture(){const root=mkdtempSync(join(tmpdir(),'foreman-context-changes-'));git(root,'init','-b','main');git(root,'config','user.name','Foreman');git(root,'config','user.email','fixture@example.com');return root}
 describe('workspace change context',()=>{
   it('counts staged, unstaged, untracked, unicode and binary files without modifying the real index',async()=>{
-    const root=fixture()
+    const root=fixture(), unicodeName=process.platform==='win32'?'新增 文件.md':'新增\t文件.md'
     try{
       writeFileSync(join(root,'first.txt'),'old\n');git(root,'add','.');git(root,'commit','-m','baseline')
       writeFileSync(join(root,'first.txt'),'new\n');git(root,'add','first.txt');writeFileSync(join(root,'first.txt'),'new\nsecond\n')
-      writeFileSync(join(root,'新增\t文件.md'),'reference\n');writeFileSync(join(root,'image.bin'),Buffer.from([0,1,2,3]))
+      writeFileSync(join(root,unicodeName),'reference\n');writeFileSync(join(root,'image.bin'),Buffer.from([0,1,2,3]))
       const before=readFileSync(join(root,'.git/index')),status=git(root,'status','--porcelain=v1','-z')
       const result=await readWorkspaceChanges(root)
       expect(result).toMatchObject({filesChanged:3,additions:3,deletions:1,truncated:false})
       expect(result.files).toContainEqual({path:'image.bin',additions:0,deletions:0,binary:true})
-      expect(result.files?.some(file=>file.path==='新增\t文件.md')).toBe(true)
+      expect(result.files?.some(file=>file.path===unicodeName)).toBe(true)
       expect(readFileSync(join(root,'.git/index'))).toEqual(before);expect(git(root,'status','--porcelain=v1','-z')).toBe(status)
     }finally{rmSync(root,{recursive:true,force:true})}
   })

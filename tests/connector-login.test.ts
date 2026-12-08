@@ -33,7 +33,7 @@ describe('connector login routes',()=>{
     const script=await readFile(args[2],'utf8')
     expect(script).toContain("'/vendor/CLI folder/tool'\\''s cli'")
     for(const arg of connectorLoginGuide(kind).args)expect(script).toContain(`'${arg}'`)
-    expect((await stat(args[2])).mode & 0o777).toBe(0o700)
+    if(process.platform!=='win32')expect((await stat(args[2])).mode & 0o777).toBe(0o700)
     expect(service.command(kind)).toBe(connectorLoginGuide(kind).command)
     expect(new URL(service.helpUrl(kind)).protocol).toBe('https:')
     expect(new URL(service.installHelpUrl(kind)).protocol).toBe('https:')
