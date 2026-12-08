@@ -482,7 +482,9 @@ if (new URLSearchParams(location.search).has('task-state')) {
     if (run.implementationReport) run.implementationReport.summary=Array.from({length:24},(_,index)=>`第 ${index+1} 项结果：已完成接口兼容性核对，并保存对应的独立验证与审核证据。`).join('\n\n')
   }
   if (new URLSearchParams(location.search).has('task-stale')) run.status='paused'
-  const taskEvents=Array.from({length:32},(_,index)=>({id:index+1,runId:run.id,at:now,phase:'implementing',kind:'status',message:`已完成第 ${index+1} 项上下文检查，正在核对已有任务的接口与验证证据。`}))
+  const eventFixture = new URLSearchParams(location.search).get('task-events')
+  const taskEvents=Array.from({length:eventFixture==='short'?3:32},(_,index)=>({id:index+1,runId:run.id,at:now,phase:'implementing',kind:'status',message:`已完成第 ${index+1} 项上下文检查，正在核对已有任务的接口与验证证据。`}))
+  if (eventFixture==='model') taskEvents.splice(taskEvents.length-1,0,{id:100,runId:run.id,at:now,phase:'implementing',kind:'stdout',message:Array.from({length:80},(_,index)=>`模型公开输出 ${index+1}：检查接口、测试与验收记录。`).join('\n')})
   window.foreman.getRun=async()=>({run:structuredClone(run),events:structuredClone(taskEvents)})
   window.foreman.inspectRun=async()=>({diff:'diff --git a/src/auth/token.ts b/src/auth/token.ts\n--- a/src/auth/token.ts\n+++ b/src/auth/token.ts\n@@ -1 +1 @@\n-export const token = "old"\n+export const token = "rotated"\n',stat:'src/auth/token.ts | 2 +-',filesChanged:1,additions:1,deletions:1})
   if (new URLSearchParams(location.search).has('task-long')) window.foreman.inspectRun=async()=>({diff:'diff --git a/src/auth/token.ts b/src/auth/token.ts\n--- a/src/auth/token.ts\n+++ b/src/auth/token.ts\n@@ -1,70 +1,70 @@\n'+Array.from({length:70},(_,index)=>`-export const old${index} = false\n+export const new${index} = true`).join('\n'),stat:'src/auth/token.ts | 140 +-',filesChanged:1,additions:70,deletions:70})

@@ -89,7 +89,6 @@ describe('renderer layout contracts', () => {
     expect(styles).toMatch(/\.delivery-readiness small\s*\{[^}]*font-size:var\(--font-sm\)/)
     expect(styles).toMatch(/\.delivery-inspector \.delivery-step-copy b\s*\{[^}]*font-size:var\(--font-body\)/)
     expect(styles).toMatch(/\.delivery-inspector \.delivery-step-copy small\s*\{[^}]*font-size:var\(--font-sm\)/)
-    expect(styles).toMatch(/\.repository-rail-summary small\s*\{[^}]*font-size:var\(--font-xs\)/)
   })
 
   it('uses a scalable cat identity and keeps branding out of the workspace sidebar', () => {

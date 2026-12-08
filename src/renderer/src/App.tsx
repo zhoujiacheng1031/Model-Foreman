@@ -1107,7 +1107,6 @@ function Workbench(props: {
               </div>
             </div> : <div className="delivery-rail-empty"><FolderGit2 size={20} /><b>尚未创建任务 worktree</b><span>连接项目并启动任务后，这里会显示隔离路径与交付操作。</span></div>}
             <RepositoryPublishGuide repository={props.repository} githubDelivery={props.githubDelivery} resolution={resolution} deliveryGuide={props.deliveryGuide} plan={props.gitOperationPlan} busy={props.busy} confirmation={gitConfirmation} onConfirmation={setGitConfirmation} onPreview={props.onPreviewRepositoryPush} onPreviewPublish={props.onPreviewRepositoryPublish} onExecute={() => props.onExecuteRepositoryPush(gitConfirmation)} onCancel={props.onCancelGitOperation} onOpenRemote={props.onOpenRemote} onOpenLocalGuide={props.onDeliveryRefresh} onOpenRepository={props.onOpenProjects} onOpenResult={props.onOpen} onRefresh={props.onRefreshRepository} onLocalStep={props.onDeliveryStep} onAdvanceLocalDelivery={props.onAdvanceLocalDelivery} onAutoLocalDelivery={props.onAutoLocalDelivery} />
-            <div className="repository-rail-summary"><span><GitBranch size={13} /><span><b className="repository-branch-name">{props.repository.branch || '未连接分支'}</b><small>{props.repository.connected ? `${props.repository.unstaged + props.repository.staged + props.repository.untracked} 项本地改动` : '打开本地项目或从 GitHub 克隆'}</small></span></span><button title="刷新 Git、PR 与 CI/CD 状态" onClick={props.onRefreshRepository}><RefreshCw size={13} /></button></div>
           </section>
   )
   const runContent = (
